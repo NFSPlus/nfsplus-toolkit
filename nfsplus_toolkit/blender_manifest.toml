@@ -1,0 +1,13 @@
+schema_version = "1.0.0"
+id = "nfsplus_toolkit"
+version = "0.16.0"
+name = "NFS+ Toolkit"
+tagline = "Makes car mods for NFS+ Unbound"
+maintainer = "NFS+"
+type = "add-on"
+tags = ["Import-Export", "Game Engine"]
+blender_version_min = "4.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+
+[permissions]
+files = "Write the mod zip and DDS files, read textures"

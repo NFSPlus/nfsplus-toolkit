@@ -1,0 +1,6 @@
+.vscode/
+build/
+__pycache__/
+*.zip
+# The build of the folder dll makes this file. The zip of a release has it.
+nfsplus_toolkit/nfsplus_dds.dll
