@@ -4,23 +4,29 @@ This guide takes you from a finished model in Blender to a zip that you can uplo
 
 The buttons are in the tab **NFS+** in the sidebar of the 3D view (key N). Point at a button or a field to read what it does.
 
-1. [Before you start](#before-you-start)
-2. [Set up the car](#set-up-the-car)
-3. [Materials](#materials)
-4. [Your first export](#your-first-export)
-5. [Lamps](#lamps)
-6. [The livery](#the-livery)
-7. [Mounts](#mounts)
-8. [Options](#options)
-9. [Car data](#car-data)
-10. [Export and upload](#export-and-upload)
-11. [Problems](#problems)
+- [How to make a car mod](#how-to-make-a-car-mod)
+  - [Before you start](#before-you-start)
+  - [Set up the car](#set-up-the-car)
+  - [Materials](#materials)
+  - [Your first export](#your-first-export)
+  - [Lamps](#lamps)
+  - [The livery](#the-livery)
+  - [Mounts](#mounts)
+    - [Lights on the road](#lights-on-the-road)
+    - [Exhaust](#exhaust)
+    - [Gauge needles](#gauge-needles)
+    - [Steering wheel](#steering-wheel)
+    - [Interior mods](#interior-mods)
+  - [Options](#options)
+  - [Car data](#car-data)
+  - [Export and upload](#export-and-upload)
+  - [Problems](#problems)
 
 You only need the parts 1 to 4 for a first version. You can do the other parts in any order.
 
 ## Before you start
 
-**The proxy.** A car mod changes the look of a car that is already in the game. We call this car the proxy. The player must own it. Your mod can also change its size, weight, gears and engine. Select a proxy that is near your car in size and has at least as many gears.
+**The proxy.** A car mod changes the look of a car that is already in the game. We call this car the proxy. Your mod can also change its size, weight, gears and engine. Select a proxy that has at least as many gears as your mod car.
 
 **The place of the model.** Your model must have these properties:
 
@@ -57,16 +63,16 @@ The list of proxies first shows only the cars that have all materials for a car 
 
 The panel **Default materials** has a button for each look. Select your objects and press a button. In Edit Mode, the button applies to the selected faces.
 
-| Your part | Use |
-| --- | --- |
-| Painted body panels | **Car paint**. The player selects the color and the livery |
-| Car windows | **Window front**, **Window rear**, **Window left** and **Window right** |
-| Plastic, rubber, chrome, metal | A button of these groups. They need no textures |
-| Carbon | A button of **Paint trims** |
-| The glass of a lamp, and all other glass | A button of **Glass** |
-| A part with your own color or textures | **New custom** |
-| An exhaust tip with heat colors | One of the heat looks. **Turn the heat tint around** in the panel Material changes the hot end |
-| License plate | **Add license plate**. It puts a plate at the 3D cursor. Do not change its UV maps |
+| Your part                                | Use                                                                                            |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Painted body panels                      | **Car paint**. The player selects the color and the livery                                     |
+| Car windows                              | **Window front**, **Window rear**, **Window left** and **Window right**                        |
+| Plastic, rubber, chrome, metal           | A button of these groups. They need no textures                                                |
+| Carbon                                   | A button of **Paint trims**                                                                    |
+| The glass of a lamp, and all other glass | A button of **Glass**                                                                          |
+| A part with your own color or textures   | **New custom**                                                                                 |
+| An exhaust tip with heat colors          | One of the heat looks. **Turn the heat tint around** in the panel Material changes the hot end |
+| License plate                            | **Add license plate**. It puts a plate at the 3D cursor. Do not change its UV maps             |
 
 **Convert materials** does a first step for a full car. It looks at each material and selects the nearest type. Do this first, then correct single materials.
 
@@ -199,13 +205,13 @@ An object in Show is hidden with all other choices of this option. You do not ha
 
 Each choice can do more:
 
-| List | Use |
-| --- | --- |
-| **Hide** | Hides parts of other options, for example an intercooler pipe that does not fit behind this bumper |
-| **Move** | Moves parts, for example an exhaust that must be lower with this bumper. Press **Record**, move the parts, and press **Stop** |
-| **Materials** | Gives the parts another material |
-| **Glow** | Makes a lamp weaker or turns it off |
-| **More** | Shows a choice only together with choices of the options above |
+| List          | Use                                                                                                                           |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| **Hide**      | Hides parts of other options, for example an intercooler pipe that does not fit behind this bumper                            |
+| **Move**      | Moves parts, for example an exhaust that must be lower with this bumper. Press **Record**, move the parts, and press **Stop** |
+| **Materials** | Gives the parts another material                                                                                              |
+| **Glow**      | Makes a lamp weaker or turns it off                                                                                           |
+| **More**      | Shows a choice only together with choices of the options above                                                                |
 
 The empties of the mounts work in these lists too. A bumper with its own fog light has the empty of the light in its Show list.
 
@@ -245,15 +251,15 @@ Only upload models that you made or that you have permission to use.
 
 ## Problems
 
-| Problem | Solution |
-| --- | --- |
-| "The car lies along X" | Turn the model until its front looks to -Y |
-| "Check the scale" | The model is much longer or shorter than the proxy. Scale it to its real size in meters |
-| A part is not in the mod | It is not under the empty of the car. Select it and press **Add selected to the car** |
-| Blender cannot select a part | Another choice hides it. Press **Show all** in the panel Options |
-| A decal shows on two parts | Two parts share a place. Press **Make UV 2** again |
+| Problem                                  | Solution                                                                                               |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| "The car lies along X"                   | Turn the model until its front looks to -Y                                                             |
+| "Check the scale"                        | The model is much longer or shorter than the proxy. Scale it to its real size in meters                |
+| A part is not in the mod                 | It is not under the empty of the car. Select it and press **Add selected to the car**                  |
+| Blender cannot select a part             | Another choice hides it. Press **Show all** in the panel Options                                       |
+| A decal shows on two parts               | Two parts share a place. Press **Make UV 2** again                                                     |
 | A lamp has dark triangles after the bake | Faces are on top of each other in the UV map. Press **New UV map** in the settings of the panel Lights |
-| The zip has PNG files | The DDS files need Windows. We can also use the PNG files |
+| The zip has PNG files                    | The DDS files need Windows. We can also use the PNG files                                              |
 
 The panel **Moving parts (WIP)** is not finished. Use only its button **Steering wheel**. The doors, the windows and the hood of your car stay closed.
 
