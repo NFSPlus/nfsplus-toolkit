@@ -163,7 +163,7 @@ class NFSPLUS_PG_mod(bpy.types.PropertyGroup):
     proxy: bpy.props.StringProperty()
     proxy_name: bpy.props.StringProperty(
         name="Proxy", search=search_proxy, update=proxy_changed,
-        description="The car of the game that carries the mod. The player must own it")
+        description="The car of the game that carries the mod")
     all_proxies: bpy.props.BoolProperty(
         name="Show all cars",
         description="Off: only the cars that have all materials for a car mod. On: also the cars without some of them")

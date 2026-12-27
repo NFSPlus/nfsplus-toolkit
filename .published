@@ -25,7 +25,6 @@ nfsplus_toolkit/textures.py
 nfsplus_toolkit/vertex_ao.py
 nfsplus_toolkit/views.py
 nfsplus_toolkit/blender_manifest.toml
-nfsplus_toolkit/nfsplus_dds.dll
 nfsplus_toolkit/data/engines.json
 nfsplus_toolkit/data/proxies.json
 nfsplus_toolkit/data/seat.json
