@@ -588,7 +588,7 @@ class NFSPLUS_OT_make_uv2(bpy.types.Operator):
         with lights.ObjectMode(), options.suspended(context):
             pieces, kept, full, size = make(context, self.replace, self.forget)
             if not pieces and not kept:
-                self.report({"WARNING"}, "The car has no paint and no windows. Give the body the material type Paint first")
+                self.report({"WARNING"}, "The car has no paint and no windows. Give the body the material Car paint first")
                 return {"CANCELLED"}
             if not pieces:
                 self.report({"WARNING"}, "You made the UV 2 of all objects. Turn on Replace them to make a new one")

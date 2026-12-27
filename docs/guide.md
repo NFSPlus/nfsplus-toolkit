@@ -1,0 +1,250 @@
+# How to make a car mod
+
+This guide takes you from a finished model in Blender to a zip that you can upload. You need a model of the car, and you need to know Blender. You do not write any files by hand.
+
+The buttons are in the tab **NFS+** in the sidebar of the 3D view (key N). Point at a button or a field to read what it does.
+
+1. [Before you start](#before-you-start)
+2. [Set up the car](#set-up-the-car)
+3. [Materials](#materials)
+4. [Your first export](#your-first-export)
+5. [Lamps](#lamps)
+6. [The livery](#the-livery)
+7. [Mounts](#mounts)
+8. [Options](#options)
+9. [Car data](#car-data)
+10. [Export and upload](#export-and-upload)
+11. [Problems](#problems)
+
+You only need the parts 1 to 4 for a first version. You can do the other parts in any order.
+
+## Before you start
+
+**The proxy.** A car mod changes the look of a car that is already in the game. We call this car the proxy. The player must own it. Your mod can also change its size, weight, gears and engine. Select a proxy that is near your car in size and has at least as many gears.
+
+**The place of the model.** Your model must have these properties:
+
+- The size is the real size in meters.
+- The front of the car looks to -Y, and up is +Z.
+- The ground is at Z 0.
+- The left and the right side are at the same distance from X 0.
+
+**What to leave out.** The game adds the wheels, the tires and the driver. Keep the wheels of your model in the file, because the toolkit can measure them. Do not put them into the car.
+
+**What you do not have to do:**
+
+- You can give the objects any names.
+- You can keep your modifiers. The export applies them to a copy.
+- You do not have to join objects. The export does it.
+- You do not have to make lower levels of detail.
+
+## Set up the car
+
+1. Open the panel **Mod**. Fill in the name, the author, the make and the model.
+2. Select a picture of the car in **Thumbnail**. The export makes it 512 x 368 pixels.
+3. Open the panel **Car**. Type the name of the proxy in **Proxy**.
+4. Set **Driver side** to the side of the steering wheel of your car.
+5. Select all objects of the car.
+6. Press **Add selected to the car**.
+
+The toolkit makes an empty and moves the objects into it. Everything under this empty goes into the mod. Everything else stays out, thus you can keep reference models and old versions in the same file.
+
+The list of proxies first shows only the cars that have all materials for a car mod. **Show all cars** adds the others. The panel then tells you what the selected car does not have.
+
+## Materials
+
+![The panel Default materials](images/materials.png)
+
+The panel **Default materials** has a button for each look. Select your objects and press a button. In Edit Mode, the button applies to the selected faces.
+
+| Your part | Use |
+| --- | --- |
+| Painted body panels | **Car paint**. The player selects the color and the livery |
+| Car windows | **Window front**, **Window rear**, **Window left** and **Window right** |
+| Plastic, rubber, chrome, metal | A button of these groups. They need no textures |
+| Carbon | A button of **Paint trims** |
+| The glass of a lamp, and all other glass | A button of **Glass** |
+| A part with your own color or textures | **New custom** |
+| An exhaust tip with heat colors | One of the heat looks. **Turn the heat tint around** in the panel Material changes the hot end |
+| License plate | **Add license plate**. It puts a plate at the 3D cursor. Do not change its UV maps |
+
+**Convert materials** does a first step for a full car. It looks at each material and selects the nearest type. Do this first, then correct single materials.
+
+The panel **Material** shows the values of the active material. A **Custom** material takes its values from the Principled BSDF node: color, metallic, roughness, normal map and emission. Each one can be a value, an image or other nodes. If the material glows, the type becomes **Custom with glow**.
+
+- An image on **Alpha** cuts holes, for example for a grille. It cannot make a part half transparent. Use Glass for that.
+- Normal maps can be OpenGL or DirectX. The toolkit finds out which one it is. If the bumps look wrong in the game, set **Direction** in the panel Material.
+- The 3D view shows a material nearly as the game does, but not exactly.
+
+**Shading.** The panel **Vertex AO** bakes soft shadows into the vertex colors. This makes interiors, engine bays and grilles look much better. The bake writes the color attribute `VColor1`, and the export reads this name.
+
+## Your first export
+
+Export early. A first version with paint, windows and some plastic is enough to find a wrong size or a wrong direction.
+
+1. Save your .blend file.
+2. Open the panel **Export** and select a folder.
+3. Press **Check**.
+4. Correct each line with a red icon. The arrow at the end of a line selects the object.
+5. Read the lines with a warning icon. They do not stop the export.
+6. Press **Export the mod**.
+
+The zip has everything: the model, the textures, the manifest and a file `report.txt`. The export does not change your scene.
+
+If you moved parts away from each other to work on them, turn on **Ignore locations**. The export then puts each object at location 0. The origin of each object must then be the origin of the car.
+
+## Lamps
+
+![The panel Lights](images/lights.png)
+
+A lamp has two parts: the outer glass with a **Glass** material, and the inside. The panel **Lights** makes the inside glow. You bake the light, as for any other bake in Blender.
+
+1. Select the function at the top, for example **Headlight**.
+2. Select the inside of the left and the right lamp: the housings, the reflectors and the bulbs.
+3. Press **Add light**. Move the light to its place in one of the lamps.
+4. Press **Bake**.
+5. Look at the glow in the 3D view. If it is too weak or too strong, move **Strength**.
+6. Do the same steps for the other functions, for example the blinker.
+
+The game turns each function on at the correct time. You place each light on one side only, because it also counts for the lamp on the other side. **Both sides** in **Settings** turns this off.
+
+- **LED strips and bulbs** need no bake. Select their faces in Edit Mode and press **Glow evenly**.
+- **Color** sets the color of the glow. If the glass in front has a color, use a color near white here.
+- **Brightness** is the strength in the game. All functions of one lamp share it.
+- **Your own bake** also works. Select your image in **Settings** > **Your image**. White is on, black is off.
+- **Automatic UV and size** makes a new UV map when parts of the lamp are on top of each other in the old one.
+
+This glow does not light the road. For that, see [Lights on the road](#lights-on-the-road).
+
+## The livery
+
+![The panel Livery](images/livery.png)
+
+The decals of a player need a second UV map with fixed rules. The toolkit makes this map.
+
+1. Give all painted parts and windows their materials first.
+2. Open the panel **Livery** and press **Make UV 2**.
+3. Look at the car in the 3D view. Each color is one view of the livery editor: top, side, front or rear.
+
+The squares have a size of 10 cm. Where a square is long and thin, a decal stretches in the same way. Magenta shows two parts that share one place. A decal on one of them then also shows on the other.
+
+If a face has the wrong view, select it in Edit Mode and press **Top**, **Side**, **Front** or **Rear**. **No decals** is for paint that you do not see, for example the inside of a door. Your views stay when you press Make UV 2 again. Press it again after each change of a painted mesh.
+
+If you made this UV map by hand, give it the name `UVChannel2`. The toolkit keeps it, and Check looks for overlaps.
+
+## Mounts
+
+A mount is an empty that shows the game a place. All of them are in the panel **Mounts**. The toolkit puts the empty at the place that it finds. You move it if necessary.
+
+### Lights on the road
+
+1. Select the inside of a headlight and press **Headlights**.
+2. Do the same for **Taillights**.
+3. Select the license plate or its lamp and press **License plate**.
+
+You only place the left light. The game adds the right one. The game also sets the power and the direction of these three lights.
+
+**Extra light** adds a light that the proxy does not have, for example a fog light or a reverse light. The arrow of its empty shows the direction. Turn the empty to aim the light.
+
+### Exhaust
+
+Select the tailpipes and press **Add backfire points**. Each open end gets an empty, and its arrow is the direction of the flame. If the shape is unusual, select the edge of the opening in Edit Mode and press the button again. Without these points, the flames come out at the exhaust of the proxy.
+
+### Gauge needles
+
+1. Put each needle on its dial in its rest position.
+2. Select the needle and press **Add needle**. The empty is the point about which the needle turns.
+3. Select what the needle shows, for example the engine speed.
+4. Set the values at the ends of the dial.
+5. Press the round button next to the last value. Move the mouse until the needle points to this value on the dial, then click.
+6. Move the slider **Preview** to see the needle turn.
+
+If the empty is not in the center of the dial, select vertices around the center in Edit Mode and press **Add needle** again. If the scale of the dial is not even, add more values with **Add a mark**.
+
+### Interior mods
+
+Players can put seats, head units, gauges and steering wheels from other NFS+ mods into your car. Each kind needs a place.
+
+- **Add seat** and **Add head unit** take the selected stock part. The game hides this part when the player uses a mod there.
+- **Gauges** and **Turbo gauge** use the 3D cursor.
+- **Fit the steering wheel mount** in the section Steering wheel takes the selected steering wheel.
+
+When you select the empty of a seat, you see an example seat. Move the empty until the example seat is on the floor of your interior. The driver of the game sits there too.
+
+## Options
+
+![The panel Options](images/options.png)
+
+An option is something that the player changes in the garage, for example the front bumper. Each option has choices, for example Stock and Race.
+
+1. Press **Add option** and give the option a name.
+2. Select its place in **In the garage**.
+3. Add the choices. The first one is the choice of a new car.
+4. Select a choice. Then select its objects and press **Add selected** under **Show**.
+5. Do step 4 for each other choice.
+
+Click a choice to see it on the car. If an object that you need is hidden, press **Show all** first.
+
+An object in Show is hidden with all other choices of this option. You do not have to add it to **Hide**. An object that is in no Show list is always there. If two choices use the same object, add it to both.
+
+Each choice can do more:
+
+| List | Use |
+| --- | --- |
+| **Hide** | Hides parts of other options, for example an intercooler pipe that does not fit behind this bumper |
+| **Move** | Moves parts, for example an exhaust that must be lower with this bumper. Press **Record**, move the parts, and press **Stop** |
+| **Materials** | Gives the parts another material |
+| **Glow** | Makes a lamp weaker or turns it off |
+| **More** | Shows a choice only together with choices of the options above |
+
+The empties of the mounts work in these lists too. A bumper with its own fog light has the empty of the light in its Show list.
+
+**Color of the player** in the + menu makes a color option. The player then selects the color of a lamp, of a glass or of an extra light.
+
+**Setups** saves all selected choices under a name. A setup is only for you, to look at a combination again. It does not go into the mod.
+
+## Car data
+
+These values start with the values of the proxy. Only the values that you change go into the mod. The arrow next to a value goes back to the proxy.
+
+1. Select the four wheels of your model. In **Chassis**, press **Fit to the selected wheels**. This sets the wheelbase and the track.
+2. Press **Center the car**, then **Size from the car**.
+3. Fill in the mass and the weight on the front axle.
+4. In **Gearbox**, set the drive and the gears.
+5. In **Collision**, hide a high wing if the car has one. Then press **Collision of the car**.
+6. In **Camera and driver**, press **Fit the camera to the size**.
+
+**New car** has the engine, the paint and the window tint of a car that the player just bought. **Stock setup** has the size of the stock wheels and other start values, for example the ride height.
+
+For a wing or wide fenders of an option, select the parts and press **Piece from the selected**. This part of the collision is then only there with its choice.
+
+## Export and upload
+
+1. Press **Check** and correct the errors.
+2. Press **Export the mod**.
+3. Open your post in #work-in-progress on the [NFS+ Discord server](https://discord.gg/MckWRWc4PD).
+4. Type `/upload`. The bot gives you a private link.
+5. Open the link and select the zip.
+6. Press **Submit version**.
+
+We test the mod in the game. If something must change, the bot writes it in your post. Raise **Version** in the panel Mod before each new upload. Do not change **Id** after the first upload.
+
+Sometimes we change values in the game and send you the new `manifest.json`. Press **Read manifest** in the panel Export and select this file. Your next export then has these changes.
+
+Only upload models that you made or that you have permission to use.
+
+## Problems
+
+| Problem | Solution |
+| --- | --- |
+| "The car lies along X" | Turn the model until its front looks to -Y |
+| "Check the scale" | The model is much longer or shorter than the proxy. Scale it to its real size in meters |
+| A part is not in the mod | It is not under the empty of the car. Select it and press **Add selected to the car** |
+| Blender cannot select a part | Another choice hides it. Press **Show all** in the panel Options |
+| A decal shows on two parts | Two parts share a place. Press **Make UV 2** again |
+| A lamp has dark triangles after the bake | Faces are on top of each other in the UV map. Press **New UV map** in the settings of the panel Lights |
+| The zip has PNG files | The DDS files need Windows. We can also use the PNG files |
+
+The panel **Moving parts** is not finished. Do not use it yet. The doors, the windows and the hood of your car stay closed, and its steering wheel does not turn.
+
+If you do not find an answer here, ask in #modding-chat on the Discord server.

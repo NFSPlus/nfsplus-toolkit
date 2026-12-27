@@ -4,13 +4,17 @@ NFS+ Toolkit is a free Blender add-on that makes car mods for NFS+ Unbound, an a
 
 ## Install
 
-1. Download the zip of the latest version from the Releases page. Do not extract it.
+1. Download the zip of the latest version from [Releases](https://github.com/NFSPlus/nfsplus-toolkit/releases/latest). Do not extract it.
 2. In Blender, open Edit > Preferences > Get Extensions.
 3. Open the menu in the top right corner and select Install from Disk.
 4. Select the zip.
 5. Open the tab NFS+ in the sidebar of the 3D view (key N).
 
 The toolkit needs Blender 4.2 or later. The DDS textures and the livery check need Windows.
+
+## Use
+
+[How to make a car mod](docs/guide.md) shows all steps, from the model to the zip.
 
 ## Build from source
 
