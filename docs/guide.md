@@ -161,13 +161,23 @@ Select the tailpipes and press **Add backfire points**. Each open end gets an em
 
 If the empty is not in the center of the dial, select vertices around the center in Edit Mode and press **Add needle** again. If the scale of the dial is not even, add more values with **Add a mark**.
 
+### Steering wheel
+
+The steering wheel of your car turns with the steering when it has a vertex group and a mount.
+
+1. Make the steering wheel an object of its own.
+2. Select it. In the panel **Moving parts (WIP)**, press **Steering wheel**. This makes the vertex group.
+3. In the section **Steering wheel** of the panel Mounts, press **Fit the steering wheel mount**.
+
+The button finds the correct part of your proxy. If you make the vertex group by hand, its name is `PART_4` on most proxies. Some proxies have another number.
+
 ### Interior mods
 
 Players can put seats, head units, gauges and steering wheels from other NFS+ mods into your car. Each kind needs a place.
 
 - **Add seat** and **Add head unit** take the selected stock part. The game hides this part when the player uses a mod there.
 - **Gauges** and **Turbo gauge** use the 3D cursor.
-- **Fit the steering wheel mount** in the section Steering wheel takes the selected steering wheel.
+- Steering wheels use the mount from [Steering wheel](#steering-wheel).
 
 When you select the empty of a seat, you see an example seat. Move the empty until the example seat is on the floor of your interior. The driver of the game sits there too.
 
@@ -245,6 +255,6 @@ Only upload models that you made or that you have permission to use.
 | A lamp has dark triangles after the bake | Faces are on top of each other in the UV map. Press **New UV map** in the settings of the panel Lights |
 | The zip has PNG files | The DDS files need Windows. We can also use the PNG files |
 
-The panel **Moving parts** is not finished. Do not use it yet. The doors, the windows and the hood of your car stay closed, and its steering wheel does not turn.
+The panel **Moving parts (WIP)** is not finished. Use only its button **Steering wheel**. The doors, the windows and the hood of your car stay closed.
 
 If you do not find an answer here, ask in #modding-chat on the Discord server.
