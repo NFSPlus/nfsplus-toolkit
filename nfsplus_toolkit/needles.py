@@ -3,6 +3,8 @@
 # The needle stays on the dial at its rest place. The empty is its pivot, and its arrow (Z) is the axis of the turn, toward the driver. Its marks
 # give the angle for each value: the first mark is the rest place. The export moves the needle into the frame of the empty and gives it a part of
 # the body, because the game turns a part about its own Z axis. The manifest gets the places and the marks, and the FBX does not have these empties.
+#
+# The hand of a clock is a needle too. Its marks are fixed (a full circle), and the modder sets only the direction of 12 o'clock.
 import json
 import math
 import re
@@ -46,14 +48,32 @@ SHOWS = [Shows(*x) for x in (
     ("boost_psi", "Boost, psi", "boost", "psi", -15, 30, 270, False, 0, "BOOST"),
     ("boost_kpa", "Boost, kPa", "boost", "kpa", -100, 200, 270, False, 0, "BOOST"),
     ("boost_kgcm2", "Boost, kg/cm²", "boost", "kgcm2", -1, 2, 270, False, 0, "BOOST"),
-    ("voltage", "Voltage, V", "voltage", "v", 8, 16, 90, True, 0.5, "VOLTAGE"))]
+    ("voltage", "Voltage, V", "voltage", "v", 8, 16, 90, True, 0.5, "VOLTAGE"),
+    ("clock_hour", "Clock, hour hand", "clock", "hour", 0, 12, 360, False, 0, "CLOCK_HOUR"),
+    ("clock_minute", "Clock, minute hand", "clock", "minute", 0, 60, 360, False, 0, "CLOCK_MINUTE"),
+    ("clock_second", "Clock, second hand (steps)", "clock", "second", 0, 60, 360, False, 0, "CLOCK_SECOND"),
+    ("clock_second_smooth", "Clock, second hand (smooth)", "clock", "second_smooth", 0, 60, 360, False, 0, "CLOCK_SECOND"))]
 BY_ID = {x.id: x for x in SHOWS}
 ITEMS = [(x.id, x.label, "", i) for i, x in enumerate(SHOWS)]
-UNITS = {"fuel": "fraction", "coolant_temp": "c", "oil_temp": "c", "oil_pressure": "psi", "boost": "psi", "voltage": "v"}  # the default unit of the addon
+UNITS = {"fuel": "fraction", "coolant_temp": "c", "oil_temp": "c", "oil_pressure": "psi", "boost": "psi", "voltage": "v", "clock": "hour"}  # the default unit of the addon
 # The first line that fits the name of the needle.
-WORDS = [("pressure_bar", r"oil.*pres|pres.*oil"), ("oil_c", r"oil"), ("fuel", r"fuel|petrol|gas(?!k)"), ("coolant_c", r"coolant|water|temp"),
-         ("boost_bar", r"boost|turbo"), ("voltage", r"volt|batt"), ("mph", r"mph"), ("kmh", r"speed|kmh|kph|velo"), ("rpm", r"rpm|tach|rev")]
+WORDS = [("clock_minute", r"minute|clock.*min|(?<![a-z])min.?hand"), ("clock_second", r"seconds|clock.*sec|(?<![a-z])sec(ond)?.?hand"), ("clock_hour", r"hour"),
+         ("pressure_bar", r"oil.*pres|pres.*oil"), ("oil_c", r"oil"), ("fuel", r"fuel|petrol|gas(?!k)"), ("coolant_c", r"coolant|water|temp"),
+         ("boost_bar", r"boost|turbo"), ("voltage", r"volt|batt"), ("mph", r"mph"), ("kmh", r"speed|kmh|kph|velo"), ("rpm", r"rpm|tach|rev"),
+         ("clock_hour", r"clock")]  # the last one: "clocks" can be the name of all gauges
 OWN = {"name", "part", "input", "unit", "when", "location", "rotation", "values", "angles", "ignition", "rest", "response", "sweep", "hold"}
+
+
+# ---- the clocks -------------------------------------------------------------------------------------------------------------------------
+
+def full_circle(q):
+    """The hand of a clock with its usual marks: 0 at 12 o'clock, and the end one turn later. The modder sets only the direction of 12 o'clock."""
+    item = BY_ID[q.shows]
+    return item.input == "clock" and [round(m.value, 4) for m in q.marks] == [item.first, item.last] and abs(abs(q.marks[1].angle - q.marks[0].angle) - math.tau) < 1e-3
+
+
+def close_circle(q):
+    q.marks[1].angle = q.marks[0].angle + (math.tau if q.way == "CW" else -math.tau)
 
 
 # ---- the marks --------------------------------------------------------------------------------------------------------------------------
@@ -94,6 +114,9 @@ def turned(self, context):
     if options._quiet:
         return
     q = self.id_data.nfsplus_needle
+    if q.circle and len(q.marks) == 2:
+        with options.quiet():
+            close_circle(q)
     span = q.marks[-1].value - q.marks[0].value if q.marks else 0
     with options.quiet():
         q.test = min(max((self.value - q.marks[0].value) / span, 0), 1) if span else 0
@@ -117,7 +140,17 @@ def shows_changed(self, context):
         return
     old, new, ob = BY_ID.get(self.start), BY_ID[self.shows], self.id_data
     with options.quiet():
-        if old and len(self.marks) > 1:
+        self.circle = new.input == "clock"
+        if self.circle:  # the values of a clock are fixed. The direction of 12 o'clock stays when it was a clock before
+            start = self.marks[0].angle if self.marks and old and old.input == "clock" else 0.0
+            self.marks.clear()
+            for value in (new.first, new.last):
+                m = self.marks.add()
+                m.value, m.angle = value, start
+            self.way = "CW"
+            close_circle(self)
+            self.ignition, self.own_rest, self.response, self.sweep, self.hold = new.ignition, False, new.response, 0, 0
+        elif old and len(self.marks) > 1:
             first, last = self.marks[0], self.marks[-1]
             if (round(first.value, 3), round(last.value, 3)) == (old.first, old.last):
                 first.value, last.value = new.first, new.last
@@ -458,6 +491,7 @@ def fill(q, g):
             setattr(q, k, g.get(k) or 0)
         kept = {k: v for k, v in g.items() if k not in OWN}
         q.kept = json.dumps(kept) if kept else ""
+        q.circle = full_circle(q)
         q.turn = q.test = 0
     return True
 
@@ -533,6 +567,7 @@ def new_needle(context, world, objects):
         for value, turn in ((item.first, 0), (item.last, item.turn)):
             m = q.marks.add()
             m.value, m.angle = value, math.radians(turn)
+        q.circle = full_circle(q)
     return ob
 
 
@@ -719,7 +754,7 @@ class NFSPLUS_OT_needle_record(bpy.types.Operator):
                     m.angle = angle
             show(context, ob, q.marks[self.index].angle)
             return self.end(context, {"CANCELLED"})
-        elif event.type == "C" and event.value == "PRESS":
+        elif event.type == "C" and event.value == "PRESS" and not ob.nfsplus_needle.circle:
             ob.nfsplus_needle.way = "CCW" if ob.nfsplus_needle.way == "CW" else "CW"
             self.aim(context, ob, event)
         elif event.type in self.PASS:
@@ -729,6 +764,10 @@ class NFSPLUS_OT_needle_record(bpy.types.Operator):
 
     def tell(self, context, ob):
         m = ob.nfsplus_needle.marks[self.index]
+        if ob.nfsplus_needle.circle:
+            context.area.header_text_set("%.1f°.  Click on the 12 of the clock.  Ctrl: steps of 5°.  Esc: cancel" % math.degrees(m.angle))
+            context.area.tag_redraw()
+            return
         context.area.header_text_set("%g: %.1f°.  Click on the mark of the dial.  Ctrl: steps of 5°.  C: the other direction.  Esc: cancel" % (m.value, math.degrees(m.angle)))
         context.area.tag_redraw()
 
@@ -762,6 +801,7 @@ class NFSPLUS_PG_needle(bpy.types.PropertyGroup):
     shows: bpy.props.EnumProperty(name="Shows", items=ITEMS, default="rpm", update=shows_changed, description="The value that turns the needle, and the unit of the dial")
     start: bpy.props.StringProperty(options={"HIDDEN"})  # the gauge that gave the start values
     marks: bpy.props.CollectionProperty(type=NFSPLUS_PG_needle_mark)
+    circle: bpy.props.BoolProperty(options={"HIDDEN"})  # the hand of a clock (full_circle): the second mark follows the first one
     way: bpy.props.EnumProperty(name="Direction", update=way_changed, items=[("CW", "Clockwise", "The needle turns clockwise for the driver when the value goes up", 0),
                                                                             ("CCW", "Counter-clockwise", "The needle turns counter-clockwise for the driver when the value goes up", 1)])
     test: bpy.props.FloatProperty(name="Preview", min=0, max=1, subtype="FACTOR", update=tested, options={"SKIP_SAVE"},
@@ -802,6 +842,8 @@ def draw(layout, context):
         row.prop(r, "object", text="")
         button(row, "object_remove", now, icon="X", index=i)
     button(col, "object_add", now, "Add selected", "RESTRICT_SELECT_OFF")
+    if q.circle:
+        return draw_clock(layout, now, q)
     col = layout.column(align=True)
     for i, m in enumerate(q.marks):
         row = col.row(align=True)
@@ -828,6 +870,21 @@ def draw(layout, context):
                 body.prop(q, "rest")
         for name in ("response", "sweep", "hold"):
             body.prop(q, name)
+
+
+def draw_clock(layout, ob, q):
+    """The settings of a clock hand: the direction of 12 o'clock."""
+    row = layout.row(align=True)
+    row.label(text="12 o'clock")
+    row.prop(q.marks[0], "angle", text="")
+    op = row.operator(NFSPLUS_OT_needle_record.bl_idname, text="", icon="REC")
+    op.name, op.index = ob.name, 0
+    layout.prop(q, "test", text="Preview: %.1f" % value_of(q), slider=True)
+    header, body = layout.panel("NFSPLUS_needle_more", default_closed=True)
+    header.label(text="More")
+    if body:
+        body.use_property_split, body.use_property_decorate = True, False
+        body.prop(q, "response")
 
 
 CLASSES = (NFSPLUS_PG_needle_row, NFSPLUS_PG_needle_mark, NFSPLUS_PG_needle, NFSPLUS_OT_add_needle, NFSPLUS_OT_needle, NFSPLUS_OT_needle_record)

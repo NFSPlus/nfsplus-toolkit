@@ -514,6 +514,11 @@ def enlarge(me, mat, slots, name, size):
     layer.foreach_set("uv", uv.ravel())
 
 
+def uv_selected(corner, layer):
+    """Blender 5.0 moved the selection from the UV to the corner."""
+    return corner.uv_select_vert if hasattr(corner, "uv_select_vert") else corner[layer].select
+
+
 def unwrap(context, objects, mat, size):
     """A new UV map for the faces of a material: no face is on top of another one, and each island has its own pixels."""
     active, selected, back = context.view_layer.objects.active, context.selected_objects, []
@@ -565,7 +570,7 @@ def unwrap(context, objects, mat, size):
             select(lambda f, layer: True)
             bpy.ops.uv.select_all(action="DESELECT")
             bpy.ops.uv.select_overlap()
-            if not select(lambda f, layer: all(c[layer].select for c in f.loops)):
+            if not select(lambda f, layer: all(uv_selected(c, layer) for c in f.loops)):
                 break
         select(lambda f, layer: True)
         bpy.ops.uv.select_all(action="SELECT")
@@ -615,6 +620,29 @@ def exposure_of(a, bulbs):
     return 0.21 / float(np.median(walls[walls >= 0.02 * np.percentile(walls, 99)]))
 
 
+def denoise_nodes(scene, image):
+    """The nodes of the compositor: the image, Denoise, the output. Returns the node group to remove, or None: since Blender 5.0, the nodes are a
+    group outside of the scene."""
+    group = bpy.data.node_groups.new("nfsplus_denoise", "CompositorNodeTree") if hasattr(scene, "compositing_node_group") else None
+    if group:
+        scene.compositing_node_group = group
+        group.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+    else:
+        scene.use_nodes = True
+    tree = group or scene.node_tree
+    tree.nodes.clear()
+    source, node = tree.nodes.new("CompositorNodeImage"), tree.nodes.new("CompositorNodeDenoise")
+    out = tree.nodes.new("NodeGroupOutput" if group else "CompositorNodeComposite")
+    source.image = image
+    if "HDR" in node.inputs:
+        node.inputs["HDR"].default_value = True
+    else:
+        node.use_hdr = True
+    tree.links.new(source.outputs[0], node.inputs[0])
+    tree.links.new(node.outputs[0], out.inputs[0])
+    return group
+
+
 def denoise(a):
     """The image h x w with no noise: the Denoise node of the compositor. The denoiser of the bake also takes the empty pixels between the
     islands, and that makes dark lines on the seams."""
@@ -628,20 +656,14 @@ def denoise(a):
     px[..., :3] = (a / level)[..., None]
     image.pixels.foreach_set(px.ravel())
     image.update()
-    scene, result = bpy.data.scenes.new("nfsplus_denoise"), None
+    scene, result, group = bpy.data.scenes.new("nfsplus_denoise"), None, None
     try:
         with tempfile.TemporaryDirectory(prefix="nfsplus_") as folder:
             r = scene.render
             r.resolution_x, r.resolution_y, r.resolution_percentage, r.use_sequencer = w, h, 100, False
             r.image_settings.file_format, r.image_settings.color_mode, r.image_settings.color_depth = "OPEN_EXR", "RGBA", "32"
             r.filepath = os.path.join(folder, "glow.exr")
-            scene.use_nodes = True
-            tree = scene.node_tree
-            tree.nodes.clear()
-            source, node, out = (tree.nodes.new("CompositorNode" + n) for n in ("Image", "Denoise", "Composite"))
-            source.image, node.use_hdr = image, True
-            tree.links.new(source.outputs[0], node.inputs[0])
-            tree.links.new(node.outputs[0], out.inputs[0])
+            group = denoise_nodes(scene, image)
             bpy.ops.render.render(write_still=True, scene=scene.name)
             result = bpy.data.images.load(r.filepath)
             result.colorspace_settings.name = "Non-Color"
@@ -652,6 +674,8 @@ def denoise(a):
             if i:
                 bpy.data.images.remove(i)
         bpy.data.scenes.remove(scene)
+        if group:
+            bpy.data.node_groups.remove(group)
     return np.maximum(flat.reshape(h, w, 4)[..., 0], 0) * level
 
 

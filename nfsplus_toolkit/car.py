@@ -64,10 +64,24 @@ def make_root(context):
     return root
 
 
+def collections_on(view_layer):
+    """The collections that have their check mark in the Outliner. The objects of the others are not in the view layer: they do not show, and
+    select_set gives an error."""
+    out, left = set(), [view_layer.layer_collection]
+    while left:
+        layer = left.pop()
+        left += layer.children
+        if not layer.exclude:
+            out.add(layer.collection)
+    return out
+
+
 def move_to_collection(root, objects):
     """Put the objects into the collection of the empty, and only there. The Outliner then shows them under the empty. Blender keeps the
-    collection of an object when only its parent changes."""
-    homes = [c for c in root.users_collection if not c.library]
+    collection of an object when only its parent changes. With the collection of the empty off, the objects stay in their collections, because
+    they must stay in the 3D view."""
+    on = collections_on(bpy.context.view_layer)
+    homes = [c for c in root.users_collection if not c.library and c in on]
     if not homes:
         return
     for ob in objects:

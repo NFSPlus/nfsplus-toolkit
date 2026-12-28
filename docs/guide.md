@@ -16,6 +16,7 @@ The buttons are in the tab **NFS+** in the sidebar of the 3D view (key N). Point
     - [Lights on the road](#lights-on-the-road)
     - [Exhaust](#exhaust)
     - [Gauge needles](#gauge-needles)
+    - [Clock hands](#clock-hands)
     - [Steering wheel](#steering-wheel)
     - [Interior mods](#interior-mods)
   - [Options](#options)
@@ -184,6 +185,18 @@ Select the tailpipes and press **Add backfire points**. Each open end gets an em
 6. Move the slider **Preview** to see the needle turn.
 
 If the empty is not in the center of the dial, select vertices around the center in Edit Mode and press **Add needle** again. If the scale of the dial is not even, add more values with **Add a mark**.
+
+### Clock hands
+
+The hands of a clock show the time of the PC. Each hand must be an object of its own.
+
+1. Put the hands on the clock. They can show any time.
+2. Select one hand and press **Add needle**.
+3. Select the hand in the list: hour, minute or second.
+4. Press the round button next to **12 o'clock**. Move the mouse until the hand points to 12, then click.
+5. Do steps 2 to 4 again for each hand.
+
+If a hand already points to 12, you can skip step 4. Clock hands need NFS+ Unbound from December 28, 2026 or later. An older version does not turn them.
 
 ### Steering wheel
 
