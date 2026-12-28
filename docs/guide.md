@@ -9,6 +9,7 @@ The buttons are in the tab **NFS+** in the sidebar of the 3D view (key N). Point
   - [Set up the car](#set-up-the-car)
   - [Materials](#materials)
   - [Your first export](#your-first-export)
+  - [Ambient occlusion](#ambient-occlusion)
   - [Lamps](#lamps)
   - [The livery](#the-livery)
   - [Mounts](#mounts)
@@ -22,7 +23,7 @@ The buttons are in the tab **NFS+** in the sidebar of the 3D view (key N). Point
   - [Export and upload](#export-and-upload)
   - [Problems](#problems)
 
-You only need the parts 1 to 4 for a first version. You can do the other parts in any order.
+For a first version, you only need the parts up to [Your first export](#your-first-export). You can do the other parts in any order.
 
 ## Before you start
 
@@ -82,8 +83,6 @@ The panel **Material** shows the values of the active material. A **Custom** mat
 - Normal maps can be OpenGL or DirectX. The toolkit finds out which one it is. If the bumps look wrong in the game, set **Direction** in the panel Material.
 - The 3D view shows a material nearly as the game does, but not exactly.
 
-**Shading.** The panel **Vertex AO** bakes soft shadows into the vertex colors. This makes interiors, engine bays and grilles look much better. The bake writes the color attribute `VColor1`, and the export reads this name.
-
 ## Your first export
 
 Export early. A first version with paint, windows and some plastic is enough to find a wrong size or a wrong direction.
@@ -98,6 +97,25 @@ Export early. A first version with paint, windows and some plastic is enough to 
 The zip has everything: the model, the textures, the manifest and a file `report.txt`. The export does not change your scene.
 
 If you moved parts away from each other to work on them, turn on **Ignore locations**. The export then puts each object at location 0. The origin of each object must then be the origin of the car.
+
+## Ambient occlusion
+
+![The panel Vertex AO](images/vertex_ao.png)
+
+Ambient occlusion (AO) is the soft shadow in corners, gaps and other places that get little light. Without it, interiors and engine bays look flat in the game. The panel **Vertex AO** bakes it into the vertex colors of your meshes. You need no UV map and no texture for it.
+
+1. Give the parts their materials first.
+2. Select the meshes, for example the full interior.
+3. Press **Bake AO**.
+4. To see the result, use the Solid view and set **Color** to **Attribute** in the menu of the viewport shading.
+5. Change **White**, **Midtones**, **Black** and **Blur** until you like the result. The selected meshes change at once, with no new bake.
+
+- If large flat areas are gray, lower **White**. They become white, and the shadows stay in the corners.
+- If everything is too dark, use a smaller **Distance** and bake again. The default of 0.3 m is a good start for an interior.
+- Only visible objects make shadows. Before the bake, hide the parts that must not make a shadow. Glass makes no shadow if the name of the object contains "glass". You can add other words in **Ignore**.
+- The shadow is stored in the vertices. A large face with few vertices cannot show a small shadow.
+- Keep the name `VColor1` in **Attribute**, because the export reads this name.
+- Bake again after you move or change parts.
 
 ## Lamps
 

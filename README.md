@@ -1,14 +1,30 @@
 # NFS+ Toolkit
 
-NFS+ Toolkit is a free Blender add-on that makes car mods for NFS+ Unbound, an addon for Need for Speed Unbound on PC. You assign materials, options, lights and mounts with buttons. One click then exports a zip with the FBX, the textures and the manifest.
+NFS+ Toolkit is a free Blender add-on that makes car mods for NFS+ Unbound, an addon for Need for Speed Unbound on PC. You assign materials, options, lights and mounts with buttons. It also bakes ambient occlusion and the glow of the lamps. One click then exports a zip with the FBX, the textures and the manifest.
 
 ## Install
 
-1. Download the zip of the latest version from [Releases](https://github.com/NFSPlus/nfsplus-toolkit/releases/latest). Do not extract it.
+Blender installs the toolkit from our address and then looks for new versions once a day.
+
+1. If you installed the toolkit from a zip before, uninstall it first in Edit > Preferences > Add-ons.
 2. In Blender, open Edit > Preferences > Get Extensions.
-3. Open the menu in the top right corner and select Install from Disk.
-4. Select the zip.
-5. Open the tab NFS+ in the sidebar of the 3D view (key N).
+3. If Blender asks for online access, allow it.
+4. Open Repositories in the top right corner, press + and select Add Remote Repository.
+5. Paste this address as the URL:
+
+   ```
+   https://nfsplus.github.io/nfsplus-toolkit/index.json
+   ```
+
+6. Turn on Check for Updates on Startup and press Create.
+7. Search for NFS+ Toolkit and press Install.
+8. Open the tab NFS+ in the sidebar of the 3D view (key N).
+
+When a new version is out, Blender shows it in the status bar at the bottom. Press it, then press Update next to NFS+ Toolkit. Your .blend files keep all settings.
+
+### Without updates
+
+You can also download the zip from [Releases](https://github.com/NFSPlus/nfsplus-toolkit/releases/latest) and use Install from Disk in the menu of Get Extensions. Do not extract the zip. Blender does not look for new versions of this copy.
 
 The toolkit needs Blender 4.2 or later. The DDS textures and the livery check need Windows.
 
