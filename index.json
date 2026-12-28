@@ -1,0 +1,29 @@
+{
+  "version": "v1",
+  "blocklist": [],
+  "data": [
+    {
+      "schema_version": "1.0.0",
+      "id": "nfsplus_toolkit",
+      "name": "NFS+ Toolkit",
+      "tagline": "Makes car mods for NFS+ Unbound",
+      "version": "0.16.1",
+      "type": "add-on",
+      "maintainer": "NFS+",
+      "license": [
+        "SPDX:GPL-3.0-or-later"
+      ],
+      "blender_version_min": "4.2.0",
+      "permissions": {
+        "files": "Write the mod zip and DDS files, read textures"
+      },
+      "tags": [
+        "Import-Export",
+        "Game Engine"
+      ],
+      "archive_url": "./nfsplus_toolkit-0.16.1.zip",
+      "archive_size": 534405,
+      "archive_hash": "sha256:370b95759bff5df1a76c5b71e6a999d77caeac800f9b0dd8453f96a3044f1299"
+    }
+  ]
+}
