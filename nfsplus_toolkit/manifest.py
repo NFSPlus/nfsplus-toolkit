@@ -5,12 +5,13 @@
 import json
 import os
 import re
+from contextlib import nullcontext
 
 import bpy
 from bpy_extras.io_utils import ImportHelper
 
-from . import cardata, colors, exhaust, export, glow, interior, materials, needles, options, proxies, road
-from .car import is_backfire, is_collision, is_light, is_mount, is_needle, root_of
+from . import cardata, colors, exhaust, export, glow, interior, kits, materials, needles, options, proxies, road
+from .car import focus, is_backfire, is_collision, is_kit, is_light, is_mount, is_needle, root_of
 from .options import loads
 
 OWN = {"id", "name", "title", "author", "version", "category", "cars", "drive", "parts", "ui", "options", "toolkit",
@@ -35,7 +36,8 @@ class Reader:
         self.p = context.scene.nfsplus_options
         self.members = options.Members(root_of(context))
         parts = [ob for ob in self.members.inside if options.is_part(ob)]
-        self.merge = "toolkit" in data and len(self.p.options) > 0
+        self.kit = is_kit(context)  # the other parts of the kit also have options and values
+        self.merge = self.kit or "toolkit" in data and len(self.p.options) > 0
         self.toolkit = "toolkit" in data
         self.names = {}  # the material of each entry name of the toolkit
         self.fires = []  # (the uid of a choice, its name, its "backfire" list)
@@ -48,7 +50,7 @@ class Reader:
         else:
             self.sections = self.old_sections(parts)
         self.objects_by_name = [(bare(ob.name), ob, None) for ob in parts]
-        part = (data.get("parts") or [{}])[0]
+        part = kits.slot_in(data)[1] if self.kit else (data.get("parts") or [{}])[0]
         self.part = part
         self.entries = {(e.get("name") or e.get("section") or "").lower(): e for e in part.get("materials", [])}
 
@@ -170,7 +172,7 @@ class Reader:
     def forget_refs(self):
         """Remove the lists that no option uses now."""
         used = set()
-        for text in [self.p.kept] + [x.kept for o in self.p.options for x in (o, *o.choices)]:
+        for text in [self.p.kept] + [x.kept for o in self.p.options for x in (o, *o.choices)] + [x.nfsplus_part.kept for x in kits.parts_of(self.context)]:
             kept = options.loads(text)
             used |= set(kept.get("sections") or {}) | {x["section"] for x in kept.get("backfire") or [] if x.get("section")}
         for i in reversed(range(len(self.p.refs))):
@@ -209,6 +211,15 @@ class Reader:
                 fresh.add(i)
             places.append(i)
         pairs = [(x, p.options[i], i in fresh) for x, i in zip(listed, places)]
+        if self.kit:  # an option can change more than one part, and this manifest knows only its own part
+            here = [o.name for _, o, new in pairs if not new]
+            if here:
+                self.notes.append("these options are in the file already, they stay: " + ", ".join(here))
+            for x, o, new in pairs:
+                if not new:
+                    ids[o.id] = o.uid
+                    ids.update({(o.id, c.id): c.uid for c in o.choices})
+            pairs = [x for x in pairs if x[2]]
         for x, o, new in pairs:
             o.name, o.kind = x.get("name") or o.id, "COLOR" if x.get("kind") == "color" else "LIST"
             place = (x.get("slot") or x.get("category") or "body").lower()
@@ -233,7 +244,7 @@ class Reader:
                         if other in ids and (other, name) in ids:
                             w = owner.when.add()
                             w.option, w.choice = ids[other], ids[other, name]
-        if self.merge:
+        if self.merge and not self.kit:
             gone = [o.name for o in p.options if o.id not in ids]
             if gone:
                 self.notes.append("the manifest does not have these options, they stay: " + ", ".join(gone))
@@ -375,7 +386,8 @@ class Reader:
                         e["base"] = x["base"]
                     for k in ("textures", "vectors"):
                         e[k] = {**e[k], **(x.get(k) or {})}
-                if not e["base"] or MADE.fullmatch(e["base"]):
+                # The materials of a part come from the stock car, thus a part keeps their names in the game.
+                if not e["base"] or MADE.fullmatch(e["base"]) and (not self.kit or type_of(e["base"])):
                     e = {"type": type_of(e["base"] or name)}
                 kinds.setdefault(json.dumps(e, sort_keys=True) if e.get("type") != "" else "", []).append(slot)
             for text, slots in kinds.items():
@@ -398,6 +410,26 @@ class Reader:
         return n
 
     # -- all --
+
+    def run_part(self, part):
+        """The manifest of one part of a kit."""
+        d, q, types = self.data, part.nfsplus_part, 0
+        self.notes += kits.take_manifest(self.context, part, d)
+        if not self.toolkit:
+            types = self.read_types()
+            self.sections = self.old_sections(list(dict.fromkeys(ob for _, ob, _ in self.sections)))
+        self.read_options()
+        q.source, q.kept = self.folder, ""
+        kept = {k: v for k, v in d.items() if k not in OWN}
+        self.refer(kept, "The manifest")
+        q.kept = json.dumps(kept) if kept else ""
+        self.forget_refs()
+        rest = {k: v for k, v in self.part.items() if k not in {"replace", "slot", "mesh", "materials"}}
+        q.kept_part = json.dumps(rest) if rest else ""
+        if self.toolkit:
+            self.read_values()
+            return "%s, %d options" % (kits.slot_of(part).label, len(d.get("options") or []))
+        return "%s, %d options, the types of %d materials" % (kits.slot_of(part).label, len(d.get("options") or []), types)
 
     def run(self):
         d, scene = self.data, self.context.scene
@@ -473,12 +505,21 @@ class NFSPLUS_OT_read_manifest(bpy.types.Operator, ImportHelper):
         except (OSError, ValueError) as e:
             self.report({"ERROR"}, "Blender cannot read the manifest: %s" % e)
             return {"CANCELLED"}
-        if not isinstance(data, dict) or data.get("category") != "cars":
-            self.report({"ERROR"}, "This is not the manifest of a car mod")
+        kit, part = is_kit(context), None
+        if not isinstance(data, dict) or data.get("category") != ("parts" if kit else "cars"):
+            other = isinstance(data, dict) and data.get("category") == ("cars" if kit else "parts")
+            self.report({"ERROR"}, "This is the manifest of %s. Select %s in the panel Mod first" % (("a car mod", "Car") if kit else ("a part mod", "Car parts"))
+                        if other else "This is not the manifest of a " + ("part mod" if kit else "car mod"))
             return {"CANCELLED"}
-        with options.suspended(context), options.quiet():
+        if kit:
+            found = kits.slot_in(data)
+            part = kits.part_with(context, found[0].id) if found else None
+            if part is None:
+                self.report({"ERROR"}, "The mod is the part %s. Make this part first" % found[0].label if found else "The manifest does not have exactly one part")
+                return {"CANCELLED"}
+        with options.suspended(context), options.quiet(), focus(part) if part else nullcontext():
             reader = Reader(context, data, os.path.dirname(path))
-            text = reader.run()
+            text = reader.run_part(part) if part else reader.run()
         options.preview(context)
         context.scene.nfsplus.result = "Read: " + text
         export.show(context, [("WARNING", n, None) for n in dict.fromkeys(reader.notes)])

@@ -1,6 +1,6 @@
 # NFS+ Toolkit
 
-NFS+ Toolkit is a free Blender add-on that makes car mods for NFS+ Unbound, an addon for Need for Speed Unbound on PC. You assign materials, options, lights and mounts with buttons. It also bakes ambient occlusion and the glow of the lamps. One click then exports a zip with the FBX, the textures and the manifest.
+NFS+ Toolkit is a free Blender add-on that makes car mods and part mods for NFS+ Unbound, an addon for Need for Speed Unbound on PC. You assign materials, options, lights and mounts with buttons. It also bakes ambient occlusion and the glow of the lamps. One click then exports a zip with the FBX, the textures and the manifest.
 
 ## Install
 
@@ -30,7 +30,7 @@ The toolkit needs Blender 4.2 or later. The DDS textures and the livery check ne
 
 ## Use
 
-[How to make a car mod](docs/guide.md) shows all steps, from the model to the zip.
+[How to make a car mod](docs/guide.md) shows all steps, from the model to the zip. It also has a part about body kits and single car parts.
 
 ## Build from source
 

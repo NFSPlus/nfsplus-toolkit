@@ -266,9 +266,26 @@ def guess(mat, files):
     return ("SWATCH", swatch.id) if distance < NEAR else ("CUSTOM", None)
 
 
+def name_material(ob):
+    """The meshes of an export of the game have no materials, but their names are the materials: M_GrilleA_Max.001. Gives the object this
+    material, or returns None."""
+    found = re.match(r"M_[A-Za-z0-9_]+?_Max(?![A-Za-z0-9])", ob.name)
+    if not found or ob.library or ob.data.library:
+        return None
+    mat = bpy.data.materials.get(found[0])
+    if mat is None:
+        mat = bpy.data.materials.new(found[0])
+        mat.use_nodes = True
+    if len(ob.data.materials):
+        ob.data.materials[0] = mat
+    else:
+        ob.data.materials.append(mat)
+    return mat
+
+
 class NFSPLUS_OT_convert(bpy.types.Operator):
     """Give a start type to each material of the selected objects that has the type Auto. A plain color gets the nearest swatch, a
-    material with textures becomes Custom. The nodes of the materials stay"""
+    material with textures becomes Custom. The nodes of the materials stay. A mesh of the game with no material gets the one of its name"""
 
     bl_idname = "nfsplus.convert"
     bl_label = "Convert materials"
@@ -283,6 +300,7 @@ class NFSPLUS_OT_convert(bpy.types.Operator):
         objects = context.selected_objects or below(root)
         if root in objects:
             objects = list(objects) + list(below(root))
+        made = [name_material(o) for o in objects if o.type == "MESH" and not any(s.material for s in o.material_slots)]
         found, done = {s.material: None for o in objects if o.type in GEOMETRY for s in o.material_slots if s.material}, {}
         scene = bpy.data.scenes.new("nfsplus_convert")  # for the bakes
         try:
@@ -298,6 +316,8 @@ class NFSPLUS_OT_convert(bpy.types.Operator):
             if kind in {"SWATCH", "CUSTOM", "GLASS"}:
                 mat.nfsplus.type = kind
             done.setdefault(kind, []).append(mat.name)
+        if any(made):
+            done.setdefault("GAME", []).extend(sorted({m.name for m in made if m and m not in kinds}))
         for kind, names in done.items():
             print("NFS+: %s: %s" % (materials.LABELS.get(kind, kind), ", ".join(names)))
         parts = ["%d %s" % (len(names), {"SWATCH": "swatch" if len(names) == 1 else "swatches", "CUSTOM": "custom"}.get(kind, materials.LABELS.get(kind, kind).lower()))

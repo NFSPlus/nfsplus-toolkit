@@ -19,7 +19,7 @@ import bpy
 import numpy as np
 
 from . import dds, lights, materials, options, views
-from .car import GEOMETRY, below, is_collision, root_of
+from .car import GEOMETRY, CarPanel, below, is_collision, root_of
 from .views import FRONT, LEFT, OFF, REAR, RIGHT, TOP
 
 LAYER = "nfsplus_view"  # an integer for each face: 0 not made, TOP to OFF, + PICKED for a view that the modder picked
@@ -679,12 +679,9 @@ def other_side(pieces):
         x.picked = picked[a:b]
 
 
-class NFSPLUS_PT_livery(bpy.types.Panel):
+class NFSPLUS_PT_livery(CarPanel, bpy.types.Panel):
     bl_label = "Livery"
     bl_idname = "NFSPLUS_PT_livery"
-    bl_space_type = "VIEW_3D"
-    bl_region_type = "UI"
-    bl_category = "NFS+"
     bl_order = 4
     bl_options = {"DEFAULT_CLOSED"}
 

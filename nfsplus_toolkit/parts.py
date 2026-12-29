@@ -9,7 +9,7 @@ import bpy
 import numpy as np
 
 from . import proxies
-from .car import Panel, is_collision, is_mount
+from .car import CarPanel, is_collision, is_mount
 from .mounts import MOUNT_NAME, PREFIX, part_number
 
 # (the key in proxies.json, the vertex group, the label, the vertex group of the broken state). The later group wins: a window is in a door.
@@ -260,7 +260,7 @@ def check(context, inside, meshes, add):
         add("WARNING", "The steering wheel turns about the column of the proxy. Select it and use Fit the steering wheel mount in the panel Mounts", wheels[0])
 
 
-class NFSPLUS_PT_parts(Panel, bpy.types.Panel):
+class NFSPLUS_PT_parts(CarPanel, bpy.types.Panel):
     bl_label = "Moving parts (WIP)"
     bl_idname = "NFSPLUS_PT_parts"
     bl_order = 9
@@ -268,7 +268,7 @@ class NFSPLUS_PT_parts(Panel, bpy.types.Panel):
 
     @classmethod
     def poll(cls, context):
-        return context.mode in {"OBJECT", "EDIT_MESH"}
+        return super().poll(context) and context.mode in {"OBJECT", "EDIT_MESH"}
 
     def draw(self, context):
         layout, table = self.layout, of_proxy(context)

@@ -199,7 +199,7 @@ try:
     import bmesh
     from mathutils import Matrix
 
-    from .car import adopt
+    from .car import CarPanel, adopt
 except ImportError:  # the test without Blender
     bpy = None
 
@@ -339,12 +339,9 @@ if bpy:
             self.report({"WARNING"}, "%d vertices are not on part %d: they are selected" % (stray, main))
             return {"FINISHED"}
 
-    class NFSPLUS_PT_mounts(bpy.types.Panel):
+    class NFSPLUS_PT_mounts(CarPanel, bpy.types.Panel):
         bl_label = "Mounts"
         bl_idname = "NFSPLUS_PT_mounts"
-        bl_space_type = "VIEW_3D"
-        bl_region_type = "UI"
-        bl_category = "NFS+"
         bl_options = {"DEFAULT_CLOSED"}
         bl_order = 5
 

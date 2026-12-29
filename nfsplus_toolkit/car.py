@@ -1,5 +1,6 @@
-# The car in the scene: the data of the mod, the proxy, and the empty <proxy>_lod0 with the objects of the car.
+# The car in the scene: the data of the mod, the proxy, and the empty <proxy>_lod0 with the objects of the car. A mod with parts for a stock car has an empty for each part under it (kits.py).
 import re
+from contextlib import contextmanager
 
 import bpy
 
@@ -10,17 +11,41 @@ GEOMETRY = {"MESH", "CURVE", "SURFACE", "FONT"}
 
 
 def make_id(props):
-    """The id of the mod: the one that the modder typed, else car_<make>_<model>."""
+    """The id of the mod: the one that the modder typed, else car_<make>_<model>. Of parts: the start of the ids, <stock car>_<name>."""
     typed = re.sub(r"[^a-z0-9_]+", "_", props.mod_id.lower()).strip("_")
     if typed:
         return typed
+    if props.kind == "PARTS":
+        car, name = re.sub(r"^car_|_\d{4}$", "", props.proxy), slug(props.mod_name).lower()
+        return "%s_%s" % (car, name) if car and props.mod_name.strip() else ""
     if not (props.make.strip() and props.model.strip()):
         return ""
     return "car_%s_%s" % (slug(props.make).lower(), slug(props.model).lower())
 
 
+_focus = None
+
+
+@contextmanager
+def focus(root):
+    """The export of one part: its empty is the car for all modules."""
+    global _focus
+    before, _focus = _focus, root
+    try:
+        yield
+    finally:
+        _focus = before
+
+
+def is_kit(context):
+    """The mod has parts for a stock car (kits.py), not a full car."""
+    return context.scene.nfsplus.kind == "PARTS"
+
+
 def root_of(context):
     """The empty of the car, or None when it is not in the scene."""
+    if _focus:
+        return _focus
     root = context.scene.nfsplus.root
     return root if root and context.scene.objects.get(root.name) is root else None
 
@@ -107,9 +132,10 @@ def adopt(context, ob):
     move_to_collection(root, [ob, *below(ob)])
 
 
-def bring(context, objects):
-    """Put objects under the car, also from a parent that is not in the car. They stay where they are. The number of the new objects."""
-    root = root_of(context) or make_root(context)
+def bring(context, objects, root=None):
+    """Put objects under the car, also from a parent that is not in the car. They stay where they are. The number of the new objects.
+    root: another empty, for the part of a kit."""
+    root = root or root_of(context) or make_root(context)
     context.view_layer.update()
     chosen = set(objects) - {root}
     inverse, n = root.matrix_world.inverted(), 0
@@ -137,7 +163,7 @@ def bring(context, objects):
 def search_proxy(self, context, text):
     words = text.lower().split()
     for c in proxies.ALL:
-        if (self.all_proxies or not c["missing"]) and all(w in c["name"].lower() or w in c["id"] for w in words):
+        if (self.all_proxies or self.kind == "PARTS" or not c["missing"]) and all(w in c["name"].lower() or w in c["id"] for w in words):
             yield c["name"]
 
 
@@ -164,7 +190,11 @@ class NFSPLUS_PG_issue(bpy.types.PropertyGroup):
 
 
 class NFSPLUS_PG_mod(bpy.types.PropertyGroup):
-    mod_name: bpy.props.StringProperty(name="Name", description="The name of the mod in the game, for example Toyota Mark II")
+    # The numbers are in the .blend files: do not change them.
+    kind: bpy.props.EnumProperty(name="Mod", items=[
+        ("CAR", "Car", "A full car. It takes the place of a car of the game", "AUTO", 0),
+        ("PARTS", "Car parts", "Parts for a car of the game: a bumper, a spoiler or a full body kit", "MOD_BUILD", 1)])
+    mod_name: bpy.props.StringProperty(name="Name", description="The name of the mod in the game, for example Toyota Mark II or Nismo R-Tune")
     title: bpy.props.StringProperty(
         name="Title", description="The name in the launcher. Empty: the launcher shows the name of the mod")
     author: bpy.props.StringProperty(name="Author")
@@ -283,6 +313,14 @@ def hint(layout, data, name, text):
         layout.prop(data, name)
 
 
+class CarPanel(Panel):
+    """A panel that only a full car needs."""
+
+    @classmethod
+    def poll(cls, context):
+        return not is_kit(context)
+
+
 class NFSPLUS_PT_mod(Panel, bpy.types.Panel):
     bl_label = "Mod"
     bl_idname = "NFSPLUS_PT_mod"
@@ -290,7 +328,15 @@ class NFSPLUS_PT_mod(Panel, bpy.types.Panel):
 
     def draw(self, context):
         p = context.scene.nfsplus
+        row = self.layout.row()
+        row.scale_y = 1.2
+        row.prop(p, "kind", expand=True)
         col = self.column()
+        if is_kit(context):
+            for name in ("mod_name", "author", "version"):
+                col.prop(p, name)
+            hint(col, p, "mod_id", make_id(p))
+            return
         for name in ("mod_name", "author", "version", "make", "model"):
             col.prop(p, name)
         hint(col, p, "title", p.mod_name)
@@ -298,7 +344,7 @@ class NFSPLUS_PT_mod(Panel, bpy.types.Panel):
         col.prop(p, "thumbnail")
 
 
-class NFSPLUS_PT_car(Panel, bpy.types.Panel):
+class NFSPLUS_PT_car(CarPanel, bpy.types.Panel):
     bl_label = "Car"
     bl_idname = "NFSPLUS_PT_car"
     bl_order = 1

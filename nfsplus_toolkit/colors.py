@@ -11,7 +11,7 @@ import numpy as np
 from bpy.app.handlers import persistent
 
 from . import lights, materials, options, textures
-from .car import adopt, below, is_light, make_root, root_of
+from .car import adopt, below, is_kit, is_light, make_root, root_of
 
 TINT = "glass_tint"
 PARAMETERS = {TINT: materials.GLASS_TINT, **{key: (name,) for key, _, name, _ in materials.LIGHT_COLORS}}
@@ -184,9 +184,10 @@ def do_lamp_remove(context, p, op):
 
 def draw_option(layout, context, p, o):
     """The fields of the active color option."""
-    row = layout.row(align=True)
-    for place, text in (("body", "Body parts"), ("vanity", "Vanity"), ("interior", "Interior")):
-        row.prop_enum(o, "place", place, text=text)
+    if not is_kit(context):
+        row = layout.row(align=True)
+        for place, text in (("body", "Body parts"), ("vanity", "Vanity"), ("interior", "Interior")):
+            row.prop_enum(o, "place", place, text=text)
     col = layout.column()
     col.use_property_split, col.use_property_decorate = True, False
     col.prop(o, "color", text="Default color")
@@ -207,7 +208,7 @@ def draw_option(layout, context, p, o):
     options.button(row, "target_empty", icon="ADD")
     if any(t.what != TINT for t in o.targets):
         options.button(col, "target_all", "Add all lamps with this glow", "LIGHT")
-    if o.beam or any(t.what == "light_headlight" for t in o.targets):
+    if (o.beam or any(t.what == "light_headlight" for t in o.targets)) and not is_kit(context):
         layout.prop(o, "beam")
 
 

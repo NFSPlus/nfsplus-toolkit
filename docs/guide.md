@@ -21,10 +21,13 @@ The buttons are in the tab **NFS+** in the sidebar of the 3D view (key N). Point
     - [Interior mods](#interior-mods)
   - [Options](#options)
   - [Car data](#car-data)
+  - [Part mods](#part-mods)
   - [Export and upload](#export-and-upload)
   - [Problems](#problems)
 
 For a first version, you only need the parts up to [Your first export](#your-first-export). You can do the other parts in any order.
+
+To make a bumper, a spoiler or a full body kit for a car of the game, start with [Part mods](#part-mods).
 
 ## Before you start
 
@@ -76,7 +79,7 @@ The panel **Default materials** has a button for each look. Select your objects 
 | An exhaust tip with heat colors          | One of the heat looks. **Turn the heat tint around** in the panel Material changes the hot end |
 | License plate                            | **Add license plate**. It puts a plate at the 3D cursor. Do not change its UV maps             |
 
-**Convert materials** does a first step for a full car. It looks at each material and selects the nearest type. Do this first, then correct single materials.
+**Convert materials** does a first step for a full car. It looks at each material and selects the nearest type. Do this first, then correct single materials. A mesh with no material gets the game material of its name, for example `M_Opaque_PlasticRoughBlack_Max`.
 
 The panel **Material** shows the values of the active material. A **Custom** material takes its values from the Principled BSDF node: color, metallic, roughness, normal map and emission. Each one can be a value, an image or other nodes. If the material glows, the type becomes **Custom with glow**.
 
@@ -265,6 +268,30 @@ These values start with the values of the proxy. Only the values that you change
 
 For a wing or wide fenders of an option, select the parts and press **Piece from the selected**. This part of the collision is then only there with its choice.
 
+## Part mods
+
+![The panel Car parts](images/parts.png)
+
+A part mod replaces parts of a car that is already in the game, for example the front bumper. One file can have a full body kit. The player installs each part alone, thus the export makes one mod for each part.
+
+1. Open the panel **Mod** and select **Car parts** at the top. The panels that only a full car needs go away.
+2. Fill in the name of the kit and the author.
+3. In the panel **Car parts**, select the car in **Stock car**.
+4. Put your parts at their place on the car. The center of the car is at X 0 and Y 0, its front looks to -Y, and the ground is at Z 0.
+5. Select all objects of one part. Press **Add selected as** and select the part.
+6. Do step 5 for each other part of the kit.
+7. Give the parts their [materials](#materials).
+8. Press **Check** and then **Export the parts** in the panel Export.
+
+The zip has a folder for each part. Upload this one zip, as in [Export and upload](#export-and-upload).
+
+- **The fenders and the mirrors:** the left and the right side are one part.
+- **Hide the stock bumper chassis** removes the mesh of the game behind the bumper. Use it if this mesh shows through your part, or if your part has its own. Some other parts have a similar switch.
+- **The materials of the car:** select the type **Game material** in the panel Material. **Name** has a list of all materials of the stock car.
+- **The wrap of the player:** if you made your part from a stock part, keep its UV maps `UVChannel2` and `MaskUv`. The wrap needs both.
+- **Options** work as for a car, but they have no place in the garage. The player finds them at the part that they change. One option can change more than one part, for example carbon for the full kit.
+- **Lamps** work too. Add them as **Headlights** or **Taillights**, then see [Lamps](#lamps).
+
 ## Export and upload
 
 1. Press **Check** and correct the errors.
@@ -284,6 +311,7 @@ Only upload models that you made or that you have permission to use.
 
 | Problem                                  | Solution                                                                                               |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| "The part is not at its place on the car" | The part is too far from the center of the scene. Move it to its place, or turn on **Ignore locations** |
 | "The car lies along X"                   | Turn the model until its front looks to -Y                                                             |
 | "Check the scale"                        | The model is much longer or shorter than the proxy. Scale it to its real size in meters                |
 | A part is not in the mod                 | It is not under the empty of the car. Select it and press **Add selected to the car**                  |

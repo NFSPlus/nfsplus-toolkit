@@ -10,7 +10,7 @@ import bpy
 from mathutils import Euler, Matrix, Quaternion, Vector
 
 from . import materials
-from .car import GEOMETRY, Panel, adopt, below, hint, is_backfire, is_collision, is_light, is_mount, is_needle, make_root, root_of
+from .car import GEOMETRY, Panel, adopt, below, hint, is_backfire, is_collision, is_kit, is_light, is_mount, is_needle, make_root, root_of
 from .textures import slug
 
 # The body slots of the garage.
@@ -667,13 +667,39 @@ def rotation_of(angles):
     return (AXES.transposed() @ Euler((x, y, z), "ZXY").to_matrix() @ AXES).to_euler("XYZ")
 
 
+def refs_of(p, plan, sections_of):
+    """{a section name of the read manifest: the new names}. None: its objects are in another part of the kit."""
+    out = {}
+    for r in p.refs:
+        objects = plan.members.of(r.rows)
+        elsewhere = not objects and any(x.object and x.object.name in bpy.context.scene.objects for x in r.rows)
+        out[r.text] = None if elsewhere and is_kit(bpy.context) else [n for ob in objects for n in sections_of(ob, r.material)]
+    return out
+
+
+def of_part(entries):
+    """The options that a part of a kit needs: the ones that change it, and the ones that their conditions name."""
+    def works(x):
+        if x.get("kind") == "color":
+            return "sections" in x
+        return bool(set(x) - {"id", "name", "when", "choices"}) or any(set(c) - {"id", "name", "when"} for c in x["choices"])
+
+    wanted, before = {x["id"] for x in entries if works(x)}, None
+    while wanted != before:
+        before = set(wanted)
+        for x in entries:
+            if x["id"] in wanted:
+                wanted.update(*(y.get("when") or () for y in [x, *x.get("choices", ())]))
+    return [x for x in entries if x["id"] in wanted]
+
+
 def option_entries(p, plan, sections_of, change_of, notes, more_of=lambda uid: {}, color_of=None):
     """The "options" of the manifest. sections_of(object, material or None): the names of its sections. change_of(choice, its kept
     "sections"): the "sections" with the lists Materials and Glow. more_of(the uid of a choice): its "lights" and "mounts" (road.py) and its "backfire" (exhaust.py).
     color_of(option, its kept keys): the fields of a color option (colors.py)."""
     ids = {x.uid: x.id for o in p.options for x in (o, *o.choices)}
-    refs = {r.text: [n for ob in plan.members.of(r.rows) for n in sections_of(ob, r.material)] for r in p.refs}
-    out, above = [], set()
+    refs = refs_of(p, plan, sections_of)
+    out, above, kit = [], set(), is_kit(bpy.context)  # the options of a part mod have no place: they are in the select of its slot
 
     def conditions(when):
         names = {}
@@ -684,8 +710,9 @@ def option_entries(p, plan, sections_of, change_of, notes, more_of=lambda uid: {
 
     for o in p.options:
         entry = {"id": o.id, "name": o.name.strip() or o.id}
-        entry["slot" if o.place in SLOT_IDS else "category"] = "interior" if o.place in MOUNTED else o.place
-        if o.place in MOUNTED and o.kind == "LIST":
+        if not kit:
+            entry["slot" if o.place in SLOT_IDS else "category"] = "interior" if o.place in MOUNTED else o.place
+        if o.place in MOUNTED and o.kind == "LIST" and not kit:
             entry["mount"] = o.place.upper()
         kept = translate(loads(o.kept), refs, notes)
         if conditions(o.when):
@@ -738,22 +765,26 @@ def option_entries(p, plan, sections_of, change_of, notes, more_of=lambda uid: {
         if entry["choices"]:
             out.append(entry)
         above.add(o.uid)
-    return out
+    return of_part(out) if kit else out
 
 
 def translate(kept, refs, notes):
     """The kept keys with the new section names."""
     def names(text):
         found = refs.get(text)
+        if text in refs and found is None:
+            return []
         if not found:
             notes.append("no object for the section %s of the manifest" % text)
         return found or [text]
 
     if isinstance(kept.get("sections"), dict):
-        kept["sections"] = {n: v for text, v in kept["sections"].items() for n in names(text)}
+        before, kept["sections"] = kept["sections"], {n: v for text, v in kept["sections"].items() for n in names(text)}
+        if before and not kept["sections"]:
+            del kept["sections"]
     for x in kept.get("backfire") or []:
         if x.get("section"):
-            x["section"] = names(x["section"])[0]
+            x["section"] = (names(x["section"]) or [x["section"]])[0]
     return kept
 
 
@@ -1144,7 +1175,8 @@ class NFSPLUS_PT_options(Panel, bpy.types.Panel):
             from . import colors
             colors.draw_option(layout, context, p, o)
         else:
-            self.column().prop(o, "place")
+            if not is_kit(context):
+                self.column().prop(o, "place")
             layout.label(text="Choices of " + (o.name or "the option"))
             self.list(layout, "NFSPLUS_UL_choices", o, "choices", "choice", 3)
             c = active_choice(o)

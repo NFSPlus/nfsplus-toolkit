@@ -9,6 +9,7 @@ nfsplus_toolkit/export.py
 nfsplus_toolkit/glow.py
 nfsplus_toolkit/guides.py
 nfsplus_toolkit/interior.py
+nfsplus_toolkit/kits.py
 nfsplus_toolkit/lights.py
 nfsplus_toolkit/livery.py
 nfsplus_toolkit/manifest.py
@@ -26,6 +27,7 @@ nfsplus_toolkit/vertex_ao.py
 nfsplus_toolkit/views.py
 nfsplus_toolkit/blender_manifest.toml
 nfsplus_toolkit/data/engines.json
+nfsplus_toolkit/data/materials.json
 nfsplus_toolkit/data/proxies.json
 nfsplus_toolkit/data/seat.json
 dll/nfsplus_dds.cpp
@@ -49,3 +51,4 @@ docs/images/vertex_ao.png
 docs/images/lights.png
 docs/images/livery.png
 docs/images/options.png
+docs/images/parts.png

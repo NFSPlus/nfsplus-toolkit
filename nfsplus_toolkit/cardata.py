@@ -11,7 +11,7 @@ import blf
 import bpy
 
 from . import proxies
-from .car import Panel, root_of
+from .car import CarPanel, root_of
 
 with open(os.path.join(os.path.dirname(__file__), "data", "engines.json"), encoding="utf-8") as _fh:
     ENGINES = json.load(_fh)
@@ -498,7 +498,7 @@ def back(row, d, *keys):
         row.operator(NFSPLUS_OT_data_reset.bl_idname, text="", icon="LOOP_BACK").keys = " ".join(keys)
 
 
-class NFSPLUS_PT_data(Panel, bpy.types.Panel):
+class NFSPLUS_PT_data(CarPanel, bpy.types.Panel):
     bl_label = "Car data"
     bl_idname = "NFSPLUS_PT_data"
     bl_order = 7
@@ -509,13 +509,13 @@ class NFSPLUS_PT_data(Panel, bpy.types.Panel):
             self.layout.label(text="Select a proxy car in the panel Car", icon="INFO")
 
 
-class SubPanel(Panel):
+class SubPanel(CarPanel):
     bl_parent_id = "NFSPLUS_PT_data"
     bl_options = {"DEFAULT_CLOSED"}
 
     @classmethod
     def poll(cls, context):
-        return proxy_of(context.scene) is not None
+        return super().poll(context) and proxy_of(context.scene) is not None
 
 
 class NFSPLUS_PT_data_look(SubPanel, bpy.types.Panel):

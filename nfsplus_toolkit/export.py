@@ -17,12 +17,14 @@ import numpy as np
 from bpy_extras.io_utils import axis_conversion
 from mathutils import Matrix
 
-from . import cardata, collision, colors, dds, exhaust, glow, interior, lights, livery, materials, needles, options, parts, proxies, road, swatches, textures
-from .car import GEOMETRY, Panel, below, is_backfire, is_collision, is_light, is_mount, is_needle, make_id, root_of
+from . import cardata, collision, colors, dds, exhaust, glow, interior, kits, lights, livery, materials, needles, options, parts, proxies, road, swatches, textures
+from .car import GEOMETRY, Panel, below, focus, is_backfire, is_collision, is_kit, is_light, is_mount, is_needle, make_id, root_of
 
 UV_NAMES = ("UVChannel0", "UVChannel1", "UVChannel2", "UVChannel3")
 BESIDE = np.array((1.4, 3.0, 2.0))  # m from the origin: an object that starts there is not at its place in the car
 THUMBNAIL = (512, 368)  # the size of the thumbnails of the overlay
+LAMP = re.compile(r"(?i)M_L(ight)?(Bucket|Glass)|M_Light_")  # the light materials of the game
+WRAP = "MaskUv"  # the place in the decal space of the wrap. The packer makes it for a full car, but not for a part
 
 
 class Stop(Exception):
@@ -47,13 +49,15 @@ def check(context):
 
 
 def check_scene(context):
-    p, out = context.scene.nfsplus, []
+    p, out, kit = context.scene.nfsplus, [], is_kit(context)
     add = lambda level, text, ob=None: out.append((level, text, ob))
-    for value, text in ((p.mod_name, "The mod has no name"), (p.author, "The mod has no author"), (p.make, "The mod has no make"),
-                        (p.model, "The mod has no model")):
+    needed = [(p.mod_name, "The mod has no name"), (p.author, "The mod has no author")]
+    for value, text in needed if kit else needed + [(p.make, "The mod has no make"), (p.model, "The mod has no model")]:
         if not value.strip():
             add("ERROR", text)
-    if not p.thumbnail:
+    if kit:
+        pass
+    elif not p.thumbnail:
         add("WARNING", "The mod has no thumbnail")
     elif not os.path.isfile(bpy.path.abspath(p.thumbnail)):
         add("ERROR", "The thumbnail file does not exist")
@@ -64,6 +68,14 @@ def check_scene(context):
     if p.texture_format == "DDS" and not dds.available():
         add("WARNING", "This system cannot write DDS files. The zip gets PNG files")
     proxy = proxies.BY_ID.get(p.proxy)
+    if kit:
+        kits.check(context, add, lambda meshes, add: check_meshes(context, proxy, meshes, add))
+        meshes = [ob for part in kits.parts_of(context) for ob in kits.meshes_of(part)]
+        options.check(context, add)
+        colors.check(context, meshes, add)
+        glow.check(context, meshes, add)
+        lights.check(context, meshes, add)
+        return list({(level, text): (level, text, ob) for level, text, ob in reversed(out)}.values())[::-1]  # parts can share a material
     if not proxy:
         add("ERROR", "Select a proxy")
     root = root_of(context)
@@ -74,45 +86,7 @@ def check_scene(context):
     meshes = [o for o in inside if o.type in GEOMETRY and not is_collision(o)]
     if not meshes:
         add("ERROR", "The car has no objects")
-    used, boxes = {}, []
-    swaps = {s.source: s.target for o in context.scene.nfsplus_options.options for c in o.choices for s in c.swaps if s.source and s.target}
-    for ob in meshes:
-        slots = [s.material for s in ob.material_slots]
-        if not any(slots):
-            add("ERROR", "%s has no material" % ob.name, ob)
-        elif ob.type == "MESH":
-            counts = np.zeros(len(ob.data.polygons), np.int32)
-            ob.data.polygons.foreach_get("material_index", counts)
-            empty = [i for i in np.unique(np.minimum(counts, len(slots) - 1)) if slots[i] is None]
-            if empty:
-                add("ERROR", "%s has faces with an empty material slot" % ob.name, ob)
-        for m in slots:
-            if m:
-                used.setdefault(m, ob)
-                if m in swaps:
-                    used.setdefault(swaps[m], ob)
-        if not ob.visible_get():  # Blender does not update its place
-            continue
-        m = np.array(place_of(ob, p))
-        corners = np.array([v[:] for v in ob.bound_box]) @ m[:3, :3].T + m[:3, 3]
-        boxes.append((ob, corners.min(0), corners.max(0)))
-    broken = []
-    for mat, ob in used.items():
-        base = materials.base_of(mat)
-        if not base:
-            add("ERROR", "The material %s has the type Game material and no name" % mat.name, ob)
-        kind = materials.resolve(mat)[0]
-        if base and kind not in materials.LIT and proxy and proxies.missing(proxy, [base]):  # for a glass and a light, the addon takes another one of the car
-            add("WARNING", "The proxy does not have %s (the material %s)" % (base, mat.name), ob)
-        if kind in {"CUSTOM", "GLOW", "GLASS", "LIGHT"}:
-            broken += [(i.name, mat.name, ob) for i in materials.images(mat) if textures.is_broken(i)]
-        elif kind == "PLATE" and (ob.type != "MESH" or not all(n in ob.data.uv_layers for n in UV_NAMES)):
-            add("WARNING", "%s is a license plate with no UV maps of the game. Use Add license plate" % ob.name, ob)
-    old = next(((m, ob) for m, ob in used.items() if materials.resolve(m)[0] == "LIGHT"), None)
-    if old and proxy and proxies.missing(proxy, [materials.LIGHT_BASE]):
-        add("WARNING", "The proxy has only older lights. Test the colors and the functions of %s in the game" % old[0].name, old[1])
-    if broken:
-        add("WARNING", "%d image files do not exist, for example %s of %s. The export takes the color of the shader" % ((len(broken),) + broken[0][:2]), broken[0][2])
+    used, boxes = check_meshes(context, proxy, meshes, add)
     beside = [b for b in boxes if (np.maximum(b[1], -b[2]) > BESIDE).any()]
     if beside and len(beside) < len(boxes) / 2:  # else the full car has the wrong size or place
         add("WARNING", "%d objects are not at their place in the car, for example %s. If you moved the parts apart, "
@@ -143,6 +117,52 @@ def check_scene(context):
     lights.check(context, meshes, add)
     livery.check(context, meshes, add)
     return out
+
+
+def check_meshes(context, proxy, meshes, add):
+    """The checks of the materials of some objects. Returns {material: an object with it} and [(object, the low and the high corner of its box)]."""
+    p, used, boxes, car = context.scene.nfsplus, {}, [], "stock car" if is_kit(context) else "proxy"
+    have = {n.lower() for n in proxies.materials_of(proxy)} if proxy else set()
+    swaps = {s.source: s.target for o in context.scene.nfsplus_options.options for c in o.choices for s in c.swaps if s.source and s.target}
+    for ob in meshes:
+        slots = [s.material for s in ob.material_slots]
+        if not any(slots):
+            add("ERROR", "%s has no material" % ob.name, ob)
+        elif ob.type == "MESH":
+            counts = np.zeros(len(ob.data.polygons), np.int32)
+            ob.data.polygons.foreach_get("material_index", counts)
+            empty = [i for i in np.unique(np.minimum(counts, len(slots) - 1)) if slots[i] is None]
+            if empty:
+                add("ERROR", "%s has faces with an empty material slot" % ob.name, ob)
+        for m in slots:
+            if m:
+                used.setdefault(m, ob)
+                if m in swaps:
+                    used.setdefault(swaps[m], ob)
+        if not ob.visible_get():  # Blender does not update its place
+            continue
+        m = np.array(place_of(ob, p))
+        corners = np.array([v[:] for v in ob.bound_box]) @ m[:3, :3].T + m[:3, 3]
+        boxes.append((ob, corners.min(0), corners.max(0)))
+    broken = []
+    for mat, ob in used.items():
+        base = materials.base_of(mat)
+        if not base:
+            add("ERROR", "The material %s has the type Game material and no name" % mat.name, ob)
+        kind = materials.resolve(mat)[0]
+        # For a glass and a light, the addon takes another one of the car.
+        if base and proxy and (kind not in materials.LIT and proxies.missing(proxy, [base]) or kind == "GAME" and base.lower() not in have and not LAMP.match(base)):
+            add("WARNING", "The %s does not have %s (the material %s)" % (car, base, mat.name), ob)
+        if kind in {"CUSTOM", "GLOW", "GLASS", "LIGHT"}:
+            broken += [(i.name, mat.name, ob) for i in materials.images(mat) if textures.is_broken(i)]
+        elif kind == "PLATE" and (ob.type != "MESH" or not all(n in ob.data.uv_layers for n in UV_NAMES)):
+            add("WARNING", "%s is a license plate with no UV maps of the game. Use Add license plate" % ob.name, ob)
+    old = next(((m, ob) for m, ob in used.items() if materials.resolve(m)[0] == "LIGHT"), None)
+    if old and proxy and proxies.missing(proxy, [materials.LIGHT_BASE]):
+        add("WARNING", "The %s has only older lights. Test the colors and the functions of %s in the game" % (car, old[0].name), old[1])
+    if broken:
+        add("WARNING", "%s, for example %s of %s. The export takes the color of the shader" % (("1 image file does not exist" if len(broken) == 1 else "%d image files do not exist" % len(broken),) + broken[0][:2]), broken[0][2])
+    return used, boxes
 
 
 # ---- the meshes as arrays ----------------------------------------------------------------------------------------------
@@ -189,8 +209,8 @@ def vertex_colors(me):
     return data[_get(me.loops, "vertex_index", len(me.loops), np.int32)] if layer.domain == "POINT" else data
 
 
-def read(ob, me, matrix, notes, names=()):
-    """The arrays of an evaluated mesh in the frame of the scene. names: the UV maps that the materials ask for."""
+def read(ob, me, matrix, notes, names=(), kit=False):
+    """The arrays of an evaluated mesh in the frame of the scene. names: the UV maps that the materials ask for. kit: also MaskUv, for a part mod."""
     n_loops, n_polys = len(me.loops), len(me.polygons)
     m = np.array(matrix)
     vert = _get(me.loops, "vertex_index", n_loops, np.int32)
@@ -199,6 +219,8 @@ def read(ob, me, matrix, notes, names=()):
     normal = _get(me.corner_normals, "vector", (n_loops, 3), np.float32) @ np.linalg.inv(m[:3, :3])
     normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-12)
     (uvs, named), color = uv_sets(me, notes, names), vertex_colors(me)
+    wrap = next((l for l in me.uv_layers if l.name.lower() == WRAP.lower()), None) if kit else None
+    wrap = None if wrap is None else _get(wrap.data, "uv", (n_loops, 2), np.float32)
     if uvs[0] is None or not uvs[0].any():
         uvs[0] = box_uv(co[vert], normal, total)
         notes.append("no UV map: a box projection")
@@ -214,7 +236,7 @@ def read(ob, me, matrix, notes, names=()):
         order = start[poly] + (total[poly] - local) % total[poly]
     return {"co": co, "part": np.zeros(len(co), np.int32), "vert": vert[order], "normal": normal[order], "uv": [u[order] if u is not None and (u.any() or u is uvs[0]) else None for u in uvs],
             "named": {n: u[order] for n, u in named.items()}, "color": color[order], "total": total, "material": _get(me.polygons, "material_index", n_polys, np.int32),
-            "light": lights.bits_of(me) if lights.bits_of(me) is not None else np.zeros(n_polys, np.int32)}
+            "light": lights.bits_of(me) if lights.bits_of(me) is not None else np.zeros(n_polys, np.int32), "wrap": None if wrap is None else wrap[order]}
 
 
 def out_of_tile_0(uv, total):
@@ -280,15 +302,17 @@ def take(a, mask, mat):
         if not materials.tile_colors(mat):
             uvs[0] = uvs[1] = out_of_tile_0(uvs[0], a["total"][mask])  # the oldest light glass has its colors in UV 1
     return {"co": a["co"][used], "part": a["part"][used], "vert": vert.reshape(-1), "normal": a["normal"][loops],
-            "uv": uvs, "color": color, "total": a["total"][mask]}
+            "uv": uvs, "color": color, "total": a["total"][mask], "wrap": None if a["wrap"] is None else a["wrap"][loops]}
 
 
 def join(pieces):
     offsets = np.cumsum([0] + [len(p["co"]) for p in pieces])
     cat = lambda key: np.concatenate([p[key] for p in pieces])
+    # 0.5 is 0 in the game: no region of the wrap (the start value of the packer).
+    wrap = [p["wrap"] if p["wrap"] is not None else np.full((len(p["vert"]), 2), 0.5, np.float32) for p in pieces] if any(p["wrap"] is not None for p in pieces) else None
     return {"co": cat("co"), "part": cat("part"), "vert": np.concatenate([p["vert"] + o for p, o in zip(pieces, offsets)]),
             "normal": cat("normal"), "uv": [np.concatenate([p["uv"][k] for p in pieces]) for k in range(4)], "color": cat("color"),
-            "total": cat("total")}
+            "total": cat("total"), "wrap": None if wrap is None else np.concatenate(wrap)}
 
 
 def build(name, a):
@@ -305,6 +329,8 @@ def build(name, a):
     if "uv" in a:
         for layer_name, uv in zip(UV_NAMES, a["uv"]):
             me.uv_layers.new(name=layer_name, do_init=False).data.foreach_set("uv", uv.astype(np.float32).ravel())
+        if a["wrap"] is not None:
+            me.uv_layers.new(name=WRAP, do_init=False).data.foreach_set("uv", a["wrap"].astype(np.float32).ravel())
         me.color_attributes.new("VColor1", "BYTE_COLOR", "CORNER").data.foreach_set("color_srgb", a["color"].astype(np.float32).ravel())
         me.normals_split_custom_set(a["normal"].astype(np.float32))
     return me
@@ -373,14 +399,14 @@ def uv_names(ob):
     return {n for n in map(materials.uv_name, mats) if n} | {materials.HEAT_UV for m in mats if m.nfsplus.type == "SWATCH"}
 
 
-def evaluated(work, objects, notes, at_origin=False, moving=None):
+def evaluated(work, objects, notes, at_origin=False, moving=None, kit=False):
     """(object, arrays) of each object, with its modifiers. moving: the parts of the proxy (parts.Moving)."""
     with copies(work, objects, at_origin) as pairs:
         for ob, ev in pairs:
             mine = notes.setdefault(ob.name, [])
             me = ev.to_mesh()
             if me and len(me.polygons):
-                arrays = read(ev, me, ev.matrix_world, mine, uv_names(ob))
+                arrays = read(ev, me, ev.matrix_world, mine, uv_names(ob), kit)
                 yield ob, moving.split(ev, me, arrays) if moving else arrays
             else:
                 mine.append("no faces: not in the mod")
@@ -545,42 +571,70 @@ class Sections:
 
 
 def write_mod(context, progress):
-    clock, p = time.time(), context.scene.nfsplus
+    clock, p, wrote, report = time.time(), context.scene.nfsplus, [], []
     issues = check(context)
     errors = [text for level, text, _ in issues if level == "ERROR"]
     if errors:
         raise Stop("%d errors: %s" % (len(errors), errors[0]))
-    proxy, root, mod_id = proxies.BY_ID[p.proxy], root_of(context), make_id(p)
-    chosen = context.scene.nfsplus_options
-    options.fix_ids(chosen)
+    options.fix_ids(context.scene.nfsplus_options)
     context.view_layer.update()
+    # A kit is one mod for each part. Each mod has its folder in the zip, as the folder of the mods has.
+    parts_ = kits.parts_of(context) if is_kit(context) else [None]
+    jobs = [(part, kits.id_of(context, part) if part else make_id(p)) for part in parts_]
+    zip_path = os.path.join(bpy.path.abspath(p.output), make_id(p) + ".zip")
+    with tempfile.TemporaryDirectory(prefix="nfsplus_") as top, dds.Library() if p.texture_format == "DDS" and dds.available() else nullcontext() as library:
+        for i, (part, mod_id) in enumerate(jobs):
+            folder = os.path.join(top, mod_id) if part else top
+            os.makedirs(folder, exist_ok=True)
+            with focus(part) if part else nullcontext():
+                lines, counts = write_folder(context, folder, mod_id, part, library, issues, lambda x: progress((i + x) / len(jobs)))
+            report += lines + [""] * (part is not None)
+            wrote.append(counts)
+        # A new file, then a replace: a failed export does not damage the last zip.
+        with zipfile.ZipFile(zip_path + ".new", "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
+            for place, _, names in sorted(os.walk(top)):
+                for name in sorted(names):
+                    path = os.path.join(place, name)
+                    z.write(path, os.path.relpath(path, top))
+        os.replace(zip_path + ".new", zip_path)
+    counts = wrote[0] if jobs[0][0] is None else "%d parts: %s" % (len(jobs), ", ".join(kits.slot_of(part).label for part, _ in jobs))
+    report.append("%s, %.1f s" % (counts, time.time() - clock))
+    return zip_path, report
+
+
+def write_folder(context, folder, mod_id, part, library, issues, progress):
+    """The files of one mod. part: the empty of the part of a kit, or None for a car. Returns (the lines of the report, the counts)."""
+    p, root, kit = context.scene.nfsplus, root_of(context), part is not None
+    proxy, chosen = proxies.BY_ID[p.proxy], context.scene.nfsplus_options
     inside = sorted(below(root), key=lambda o: o.name)
     meshes = [o for o in inside if o.type in GEOMETRY and not is_collision(o)]
-    mounts = [o for o in inside if is_mount(o) and not is_backfire(o) and not is_needle(o)]
+    mounts = [o for o in inside if is_mount(o) and not is_backfire(o) and not is_needle(o)] if not kit else []
     mount_ids = sorted({o.name.split(".")[0][6:].lower() for o in mounts}, key=len, reverse=True)
     notes, groups, pieces, sections = {}, {}, {}, Sections(context, meshes, mount_ids)
     supports = interior.supports(inside)  # before the export gives other names to the objects
-    moving = parts.Moving(proxy.get("parts") or {}, meshes)
-    dials = needles.Export(context, sections.plan.members, 0)
-    given = {parts.part_number(g.name) for ob in meshes if ob not in dials.places for g in ob.vertex_groups}  # the groups PART_<n> of the modder
-    dials = needles.Export(context, sections.plan.members, max(moving.table.get("count") or needles.PARTS, 1 + max(given, default=0)))
-    zip_path = os.path.join(bpy.path.abspath(p.output), mod_id + ".zip")
-    report = ["NFS+ Toolkit %s, Blender %s" % (version(), bpy.app.version_string), "%s (%s), proxy %s" % (p.mod_name, mod_id, proxy["id"]), ""]
+    moving, dials, given = None, None, set()  # a part of a kit does not move, and it has no needles
+    if not kit:
+        moving = parts.Moving(proxy.get("parts") or {}, meshes)
+        dials = needles.Export(context, sections.plan.members, 0)
+        given = {parts.part_number(g.name) for ob in meshes if ob not in dials.places for g in ob.vertex_groups}  # the groups PART_<n> of the modder
+        dials = needles.Export(context, sections.plan.members, max(moving.table.get("count") or needles.PARTS, 1 + max(given, default=0)))
+    place = dials.place if dials else lambda ob, piece: [piece]
+    title = kits.title_of(context, part) if kit else p.mod_name
+    report = ["NFS+ Toolkit %s, Blender %s" % (version(), bpy.app.version_string), "%s (%s), %s %s" % (title, mod_id, "for" if kit else "proxy", proxy["id"]), ""]
 
-    as_dds = p.texture_format == "DDS" and dds.available()
-    with Workspace() as work, tempfile.TemporaryDirectory(prefix="nfsplus_") as folder, dds.Library() if as_dds else nullcontext() as library:
-        for i, (ob, arrays) in enumerate(evaluated(work, meshes, notes, p.ignore_location, moving)):
+    with Workspace() as work:
+        for i, (ob, arrays) in enumerate(evaluated(work, meshes, notes, p.ignore_location, moving, kit)):
             progress(0.4 * i / max(len(meshes), 1))
             slots = [s.material for s in ob.material_slots]
             index = np.clip(arrays["material"], 0, len(slots) - 1)
             for k in np.unique(index):
                 for b in lights.functions_of(slots[k], arrays["light"][index == k]):
                     mask = (index == k) & (lights.split_faces(slots[k], arrays["light"]) == b)
-                    groups.setdefault(sections.name(sections.plan.start(ob), sections.key(slots[k], b)), (slots[k], []))[1].extend(dials.place(ob, take(arrays, mask, slots[k])))
-        for ob, arrays in evaluated(work, [o for o in inside if is_collision(o)], {}):
+                    groups.setdefault(sections.name(sections.plan.start(ob), sections.key(slots[k], b)), (slots[k], []))[1].extend(place(ob, take(arrays, mask, slots[k])))
+        for ob, arrays in evaluated(work, [o for o in inside if is_collision(o) and not kit], {}):
             pieces.setdefault(ob.name.split(".")[0].upper(), []).append({"co": arrays["co"], "vert": arrays["vert"], "total": arrays["total"]})
 
-        lod = work.add(proxy["id"] + "_lod0")
+        lod = work.add((kits.mesh_of(part, mod_id) if kit else proxy["id"]) + "_lod0")
         lod.matrix_world = TO_FBX.inverted()
         rig, bones = None, sorted({int(n) for _, g in groups.values() for a in g for n in np.unique(a["part"])})
         if bones and bones[-1] > 0:
@@ -628,21 +682,24 @@ def write_mod(context, progress):
             at = world.translation
             put_under(lod, m, Matrix.LocRotScale(at, world.to_quaternion(), None))
             report.append("%-63s (%.4f, %.4f, %.4f)" % (m.name, at.x, at.y, at.z))
-        report += dials.report()
-        for name, text in dials.notes:
+        report += dials.report() if dials else []
+        for name, text in dials.notes if dials else ():
             notes.setdefault(name, []).append(text)
         progress(0.7)
         work.scene.view_layers[0].update()
         write_fbx(context, work.scene, os.path.join(folder, mod_id + ".fbx"))
         progress(0.9)
 
-        ui = {"make": p.make.strip(), "model": p.model.strip()}
-        if p.thumbnail:
-            write_thumbnail(bpy.path.abspath(p.thumbnail), os.path.join(folder, "_thumbnail.png"))
-            ui["thumbnail"] = "_thumbnail.png"
-        data = {"id": mod_id, "name": p.mod_name.strip(), "title": p.title.strip() or p.mod_name.strip(), "author": p.author.strip(),
-                "version": p.version, "category": "cars", "cars": [proxy["id"]], "drive": p.drive, "supports": supports,
-                "parts": [{"replace": proxy["id"] + "_mesh", "mesh": proxy["id"] + ".mesh", "materials": entries}], "ui": ui}
+        data = {"id": mod_id, "name": p.mod_name.strip(), "title": title if kit else p.title.strip() or p.mod_name.strip(), "author": p.author.strip(), "version": p.version}
+        if kit:
+            data.update(category="parts", cars=[proxy["id"]], parts=kits.entries_of(context, part, kits.mesh_of(part, mod_id) + ".mesh", entries))
+        else:
+            ui = {"make": p.make.strip(), "model": p.model.strip()}
+            if p.thumbnail:
+                write_thumbnail(bpy.path.abspath(p.thumbnail), os.path.join(folder, "_thumbnail.png"))
+                ui["thumbnail"] = "_thumbnail.png"
+            data.update({"category": "cars", "cars": [proxy["id"]], "drive": p.drive, "supports": supports,
+                         "parts": [{"replace": proxy["id"] + "_mesh", "mesh": proxy["id"] + ".mesh", "materials": entries}], "ui": ui})
 
         by_name = {x["name"]: x for x in entries}
 
@@ -661,27 +718,30 @@ def write_mod(context, progress):
                         out[name] = {k: v for k, v in x.items() if v}
             return glow.merge(kept, {**out, **glow.changes(choice, listed, sections.owners, by_name)})
 
-        data.update(cardata.write(context))
         lost = notes.setdefault("the options", [])
-        fires, choice_fires = exhaust.entries(context, sections.plan.members, sections.of)
-        of_choice = lambda uid: {**roads.of_choice(uid), **({"backfire": choice_fires[uid]} if uid in choice_fires else {})}
-        of_color = lambda o, kept: colors.fields_of(o, colors.sections_of(o, listed, sections.owners), roads.of_color(context.scene, o), kept)
+        source = part.nfsplus_part if kit else chosen  # the values of the read manifest
+        of_choice, of_color = lambda uid: {}, lambda o, kept: colors.fields_of(o, colors.sections_of(o, listed, sections.owners), [], kept)
+        if not kit:
+            data.update(cardata.write(context))
+            fires, choice_fires = exhaust.entries(context, sections.plan.members, sections.of)
+            of_choice = lambda uid: {**roads.of_choice(uid), **({"backfire": choice_fires[uid]} if uid in choice_fires else {})}
+            of_color = lambda o, kept: colors.fields_of(o, colors.sections_of(o, listed, sections.owners), roads.of_color(context.scene, o), kept)
         made = options.option_entries(chosen, sections.plan, sections.of, change_of, lost, of_choice, of_color)
         if made:
             data["options"] = made
-        if fires:
+        if not kit and fires:
             data["backfire"] = fires
-        refs = {r.text: [n for ob in sections.plan.members.of(r.rows) for n in sections.of(ob, r.material)] for r in chosen.refs}
-        data.update({k: v for k, v in options.translate(options.loads(chosen.kept), refs, lost).items() if k not in data})
-        sources = road.merged(roads.lights, options.loads(chosen.kept).get("lights"))
-        if sources:
-            data["lights"] = sources
-        kept_part = options.loads(chosen.kept_part)
-        gauges = dials.entries() + needles.kept_gauges(kept_part.pop("gauges", None), given, lost)
-        if gauges:
-            data["parts"][0]["gauges"] = gauges
+        data.update({k: v for k, v in options.translate(options.loads(source.kept), options.refs_of(chosen, sections.plan, sections.of), lost).items() if k not in data})
+        kept_part = options.loads(source.kept_part)
+        if not kit:
+            sources = road.merged(roads.lights, options.loads(chosen.kept).get("lights"))
+            if sources:
+                data["lights"] = sources
+            gauges = dials.entries() + needles.kept_gauges(kept_part.pop("gauges", None), given, lost)
+            if gauges:
+                data["parts"][0]["gauges"] = gauges
         data["parts"][0].update({k: v for k, v in kept_part.items() if k not in data["parts"][0]})
-        copy_files(data, chosen.source, folder, lost)
+        copy_files(data, source.source, folder, lost)
         data["toolkit"] = {"version": version()}
         with open(os.path.join(folder, "manifest.json"), "w", encoding="utf-8", newline="\n") as fh:
             fh.write(manifest_text(data))
@@ -690,13 +750,8 @@ def write_mod(context, progress):
         report += ["", counts + ": the objects with the same material and the same options are one section", "%d textures, %d options" % (len(files.names), len(made))] + ([""] + lines if lines else [])
         with open(os.path.join(folder, "report.txt"), "w", encoding="utf-8", newline="\n") as fh:
             fh.write("\n".join(report) + "\n")
-        # A new file, then a replace: a failed export does not damage the last zip.
-        with zipfile.ZipFile(zip_path + ".new", "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
-            for name in sorted(os.listdir(folder)):
-                z.write(os.path.join(folder, name), name)
-        os.replace(zip_path + ".new", zip_path)
-    report.append("%s, %.1f s" % (counts, time.time() - clock))
-    return zip_path, report
+    progress(1)
+    return report, counts
 
 
 def add_bones(context, scene, rig, numbers):
@@ -809,7 +864,7 @@ class NFSPLUS_PT_export(Panel, bpy.types.Panel):
         col.prop(p, "ignore_location")
         row = layout.row(align=True)
         row.operator(NFSPLUS_OT_check.bl_idname, icon="CHECKMARK")
-        row.operator(NFSPLUS_OT_export.bl_idname, icon="EXPORT")
+        row.operator(NFSPLUS_OT_export.bl_idname, text="Export the parts" if is_kit(context) else "Export the mod", icon="EXPORT")
         if p.result:
             col = layout.column(align=True)
             for line in p.result.split("\n"):
@@ -826,7 +881,7 @@ class NFSPLUS_PT_export(Panel, bpy.types.Panel):
                     text.label(text=line, icon="BLANK1" if k else {"ERROR": "CANCEL", "WARNING": "ERROR"}.get(issue.level, "INFO"))
                 if issue.object:
                     row.operator(NFSPLUS_OT_select_issue.bl_idname, text="", icon="RESTRICT_SELECT_OFF", emboss=False).index = i
-        kept = [*options.loads(context.scene.nfsplus_options.kept), *options.loads(context.scene.nfsplus_options.kept_part)]
+        kept = [] if is_kit(context) else [*options.loads(context.scene.nfsplus_options.kept), *options.loads(context.scene.nfsplus_options.kept_part)]
         if kept:
             header, body = layout.panel("NFSPLUS_kept", default_closed=True)
             header.label(text="From the manifest: %d" % len(kept))

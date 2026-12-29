@@ -93,6 +93,12 @@ def has_light_images(mat):
     return bool(whole or any(images))
 
 
+def search_game(self, context, text):
+    """The materials of the selected car, for the name of a Game material."""
+    car = proxies.BY_ID.get(context.scene.nfsplus.proxy)
+    return [n for n in proxies.materials_of(car) if text.lower() in n.lower()] if car else []
+
+
 def auto_type(name):
     """(type, value) from the name of a material. value: the side of a window, or the game name."""
     game = GAME_NAME.match(name)
@@ -564,7 +570,8 @@ class NFSPLUS_PG_material(bpy.types.PropertyGroup):
     side: bpy.props.EnumProperty(
         name="Side", items=[(k, v, "The game changes the tint and breaks the glass of each side alone") for k, v in SIDES.items()],
         description="The window of the car")
-    game_name: bpy.props.StringProperty(name="Name", description="The name in the game, for example M_Interior_Max")
+    game_name: bpy.props.StringProperty(name="Name", search=search_game, search_options={"SORT", "SUGGESTION"},
+                                        description="The name in the game, for example M_Interior_Max. The list has the materials of the car that you selected")
     brightness: bpy.props.FloatProperty(
         name="Brightness", default=BRIGHTNESS, min=0.0, max=1.0, subtype="FACTOR",
         description="The brightness of the color and of the reflections in the game. The preview does not show it")
