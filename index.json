@@ -7,7 +7,7 @@
       "id": "nfsplus_toolkit",
       "name": "NFS+ Toolkit",
       "tagline": "Makes car mods and part mods for NFS+ Unbound",
-      "version": "0.18.0",
+      "version": "0.19.0",
       "type": "add-on",
       "maintainer": "NFS+",
       "license": [
@@ -21,9 +21,9 @@
         "Import-Export",
         "Game Engine"
       ],
-      "archive_url": "./nfsplus_toolkit-0.18.0.zip",
-      "archive_size": 552464,
-      "archive_hash": "sha256:9ce455808a9d931b9464c00247fe1a1acc8781f099cac06bdf157ca11520e773"
+      "archive_url": "./nfsplus_toolkit-0.19.0.zip",
+      "archive_size": 572990,
+      "archive_hash": "sha256:9bdd4b558c29c85c85307b54a8e402a980c1f91d8979f1755d9e1f4894f292fd"
     }
   ]
 }
