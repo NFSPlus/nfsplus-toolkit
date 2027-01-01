@@ -1,6 +1,6 @@
 schema_version = "1.0.0"
 id = "nfsplus_toolkit"
-version = "0.18.0"
+version = "0.19.0"
 name = "NFS+ Toolkit"
 tagline = "Makes car mods and part mods for NFS+ Unbound"
 maintainer = "NFS+"

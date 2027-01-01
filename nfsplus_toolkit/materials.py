@@ -4,6 +4,7 @@ import re
 import zlib
 
 import bpy
+from bpy.app.handlers import persistent
 
 from . import proxies, swatches, textures
 from .textures import slug
@@ -12,10 +13,13 @@ PAINT_BASE, CUSTOM_BASE, GLOW_BASE, PLATE_BASE = "M_CarPaint_Max", "M_Engine_Max
 LIGHT_BASE = "M_LBucket_Max"  # the same rule: a car with the older light bucket gets that one
 GLASS_BASE = "M_LGlass_OuterClear_Max"  # a car without it: the addon takes another light glass of the car
 SIDES = {"FRONT": "Front", "REAR": "Rear", "LEFT": "Left", "RIGHT": "Right"}
-BRIGHTNESS = 0.65  # M_Engine_Max then looks nearly as the opaque shader (game test 2026-12-25, meshes.md 15.54)
+BRIGHTNESS = 0.4  # the start value of a custom material
+SWATCH_BRIGHTNESS = 0.65  # M_Engine_Max then looks nearly as the opaque shader (game test 2026-12-25, meshes.md 15.54). The start value before 0.19.0
 MAX_NAME = 63  # the longest name of an object in Blender, thus of a section
 # The livery of the game takes a section by a token anywhere in its name (car-mod-mesh.md "The section names").
 TOKENS = ("m_carpaint_", "m_paint", "m_carbon", "m_glass_window", "m_glassopaque_window")
+# The toolkit makes the entries of these bases from the materials of Blender.
+MADE = re.compile(r"(?i)M_(Engine|Interior|CarPaint|LicensePlate|Glass_Window(Front|Rear|Left|Right)|Opaque_\w+)_Max")
 GAME_NAME = re.compile(r"^(M_\w+_Max)(\.\d+)?$", re.I)
 
 # The numbers are in the .blend files: do not change them.
@@ -262,7 +266,7 @@ def uv_name(mat):
 def swatch_entry(swatch, name, files):
     """A swatch as a custom material, for a section that has the UVs of another material."""
     return {"name": name, "base": CUSTOM_BASE, "textures": files.make(None, None, (swatch.linear, swatch.metal, 1 - swatch.smooth), [], True),
-            "vectors": {"EXT_EngineBrightness": [BRIGHTNESS, 0, 0, 0]}}
+            "vectors": {"EXT_EngineBrightness": [SWATCH_BRIGHTNESS, 0, 0, 0]}}
 
 
 # ---- the glass ----------------------------------------------------------------------------------------------------------------
@@ -732,6 +736,24 @@ class NFSPLUS_OT_forget_kept(bpy.types.Operator):
         return {"FINISHED"}
 
 
+def keep_brightness():
+    """A car from a toolkit before 0.19.0 keeps its look: its materials with no value of their own get the start value of that time."""
+    if any(s.nfsplus.new_brightness for s in bpy.data.scenes):
+        return
+    if any(s.nfsplus.root for s in bpy.data.scenes):
+        for mat in bpy.data.materials:
+            if not mat.library and not mat.nfsplus.is_property_set("brightness"):
+                mat.nfsplus.brightness = SWATCH_BRIGHTNESS
+    for s in bpy.data.scenes:
+        if not s.library:
+            s.nfsplus.new_brightness = True
+
+
+@persistent
+def upgrade(_=None):
+    keep_brightness()
+
+
 CLASSES = (NFSPLUS_PG_material, NFSPLUS_OT_forget_kept, NFSPLUS_PT_material)
 
 
@@ -739,9 +761,14 @@ def register():
     for c in CLASSES:
         bpy.utils.register_class(c)
     bpy.types.Material.nfsplus = bpy.props.PointerProperty(type=NFSPLUS_PG_material)
+    bpy.app.handlers.load_post.append(upgrade)
+    bpy.app.timers.register(upgrade, first_interval=0)  # for the open file
 
 
 def unregister():
+    if bpy.app.timers.is_registered(upgrade):
+        bpy.app.timers.unregister(upgrade)
+    bpy.app.handlers.load_post.remove(upgrade)
     del bpy.types.Material.nfsplus
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)

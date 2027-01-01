@@ -198,6 +198,7 @@ class Textures:
     def __init__(self, folder, scene, limit=2048, library=None):
         self.folder, self.scene, self.limit, self.library = folder, scene, limit, library
         self.names, self.contents, self.done = set(), {}, {}
+        self.holes = set()  # the files T_Material with transparent pixels
         self.pixels_of, self.ranges = {}, {}
 
     # -- the files --
@@ -450,6 +451,8 @@ class Textures:
             w, h = max(a.shape[1] for a in arrays), max(a.shape[0] for a in arrays)
             rgb = np.stack([fit(p, w, h) if isinstance(p, np.ndarray) else np.full((h, w), p, np.float32) for p in parts], -1)
             out["T_Material"] = self.write(self.stem(mat, node, "Roughness", "Metallic", "Alpha"), "M", rgb)
+            if isinstance(alpha, np.ndarray) and alpha.min() < 0.9:
+                self.holes.add(out["T_Material"])
         else:
             metal, smooth = step(metal), step(1 - rough)
             out["T_Material"] = self.flat("m%02d_s%02d" % (round(metal * 100), round(smooth * 100)), "M", (metal, smooth, 1))

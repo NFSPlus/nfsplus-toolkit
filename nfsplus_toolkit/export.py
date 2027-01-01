@@ -17,7 +17,7 @@ import numpy as np
 from bpy_extras.io_utils import axis_conversion
 from mathutils import Matrix
 
-from . import cardata, collision, colors, dds, exhaust, glow, interior, kits, lights, livery, materials, needles, options, parts, proxies, road, swatches, textures
+from . import cardata, collision, colors, dds, exhaust, glow, interior, kits, lights, livery, materials, needles, options, parts, preview, proxies, reduction, road, swatches, textures
 from .car import GEOMETRY, Panel, below, focus, is_backfire, is_collision, is_kit, is_light, is_mount, is_needle, make_id, root_of
 
 UV_NAMES = ("UVChannel0", "UVChannel1", "UVChannel2", "UVChannel3")
@@ -42,13 +42,13 @@ def place_of(ob, props):
 
 # ---- the checks -------------------------------------------------------------------------------------------------------
 
-def check(context):
-    """The list of (level, text, object). ERROR stops the export."""
+def check(context, folder=""):
+    """The list of (level, text, object). ERROR stops the export. folder: the place of the zip in place of the one of the panel."""
     with options.suspended(context):
-        return check_scene(context)
+        return check_scene(context, folder)
 
 
-def check_scene(context):
+def check_scene(context, folder):
     p, out, kit = context.scene.nfsplus, [], is_kit(context)
     add = lambda level, text, ob=None: out.append((level, text, ob))
     needed = [(p.mod_name, "The mod has no name"), (p.author, "The mod has no author")]
@@ -61,7 +61,9 @@ def check_scene(context):
         add("WARNING", "The mod has no thumbnail")
     elif not os.path.isfile(bpy.path.abspath(p.thumbnail)):
         add("ERROR", "The thumbnail file does not exist")
-    if p.output.startswith("//") and not bpy.data.filepath:
+    if folder:
+        pass
+    elif p.output.startswith("//") and not bpy.data.filepath:
         add("ERROR", "Save the .blend file, or select a folder for the zip")
     elif not os.path.isdir(bpy.path.abspath(p.output)):
         add("ERROR", "The folder for the zip does not exist")
@@ -123,7 +125,9 @@ def check_meshes(context, proxy, meshes, add):
     """The checks of the materials of some objects. Returns {material: an object with it} and [(object, the low and the high corner of its box)]."""
     p, used, boxes, car = context.scene.nfsplus, {}, [], "stock car" if is_kit(context) else "proxy"
     have = {n.lower() for n in proxies.materials_of(proxy)} if proxy else set()
-    swaps = {s.source: s.target for o in context.scene.nfsplus_options.options for c in o.choices for s in c.swaps if s.source and s.target}
+    swaps = {}
+    for s in [s for o in context.scene.nfsplus_options.options for c in o.choices for s in c.swaps if s.source and s.target]:
+        swaps.setdefault(s.source, []).append(s.target)
     for ob in meshes:
         slots = [s.material for s in ob.material_slots]
         if not any(slots):
@@ -137,8 +141,8 @@ def check_meshes(context, proxy, meshes, add):
         for m in slots:
             if m:
                 used.setdefault(m, ob)
-                if m in swaps:
-                    used.setdefault(swaps[m], ob)
+                for x in swaps.get(m, ()):
+                    used.setdefault(x, ob)
         if not ob.visible_get():  # Blender does not update its place
             continue
         m = np.array(place_of(ob, p))
@@ -497,10 +501,10 @@ def note_lines(notes):
             for text, names in objects.items()]
 
 
-def run(context, progress=lambda x: None):
-    """Write the zip. Returns (path, the lines of the report)."""
+def run(context, progress=lambda x: None, folder=""):
+    """Write the zip. Returns (path, the lines of the report). folder: as in check."""
     with options.suspended(context):
-        return write_mod(context, progress)
+        return write_mod(context, progress, folder)
 
 
 class Sections:
@@ -509,6 +513,7 @@ class Sections:
     def __init__(self, context, meshes, mount_ids):
         self.plan = options.Plan(context, lambda ob: prefix_of(ob.name, mount_ids) or parts.prefix_of(ob))
         changed = {s.source for o in self.plan.p.options for c in o.choices for s in c.swaps if s.target}
+        changed |= reduction.alone(context.scene.nfsplus)
         self.names = None  # not ready: key() makes new keys
         self.owners, self.full = {}, {}  # the key of a material -> its material, (start, key) -> the name of the section
         self.alone = lambda mat: mat in changed
@@ -570,26 +575,27 @@ class Sections:
                 return entries[end][0]
 
 
-def write_mod(context, progress):
-    clock, p, wrote, report = time.time(), context.scene.nfsplus, [], []
-    issues = check(context)
+def write_mod(context, progress, folder=""):
+    clock, p, wrote, report, triangles = time.time(), context.scene.nfsplus, [], [], 0
+    issues = check(context, folder)
     errors = [text for level, text, _ in issues if level == "ERROR"]
     if errors:
-        raise Stop("%d errors: %s" % (len(errors), errors[0]))
+        raise Stop("%d error%s: %s" % (len(errors), "" if len(errors) == 1 else "s", errors[0]))
     options.fix_ids(context.scene.nfsplus_options)
     context.view_layer.update()
     # A kit is one mod for each part. Each mod has its folder in the zip, as the folder of the mods has.
     parts_ = kits.parts_of(context) if is_kit(context) else [None]
     jobs = [(part, kits.id_of(context, part) if part else make_id(p)) for part in parts_]
-    zip_path = os.path.join(bpy.path.abspath(p.output), make_id(p) + ".zip")
+    zip_path = os.path.join(folder or bpy.path.abspath(p.output), make_id(p) + ".zip")
     with tempfile.TemporaryDirectory(prefix="nfsplus_") as top, dds.Library() if p.texture_format == "DDS" and dds.available() else nullcontext() as library:
         for i, (part, mod_id) in enumerate(jobs):
-            folder = os.path.join(top, mod_id) if part else top
-            os.makedirs(folder, exist_ok=True)
+            place = os.path.join(top, mod_id) if part else top
+            os.makedirs(place, exist_ok=True)
             with focus(part) if part else nullcontext():
-                lines, counts = write_folder(context, folder, mod_id, part, library, issues, lambda x: progress((i + x) / len(jobs)))
+                lines, counts, n = write_folder(context, place, mod_id, part, library, issues, lambda x: progress((i + x) / len(jobs)))
             report += lines + [""] * (part is not None)
             wrote.append(counts)
+            triangles += n
         # A new file, then a replace: a failed export does not damage the last zip.
         with zipfile.ZipFile(zip_path + ".new", "w", zipfile.ZIP_DEFLATED, compresslevel=5) as z:
             for place, _, names in sorted(os.walk(top)):
@@ -597,13 +603,15 @@ def write_mod(context, progress):
                     path = os.path.join(place, name)
                     z.write(path, os.path.relpath(path, top))
         os.replace(zip_path + ".new", zip_path)
-    counts = wrote[0] if jobs[0][0] is None else "%d parts: %s" % (len(jobs), ", ".join(kits.slot_of(part).label for part, _ in jobs))
+    counts = wrote[0] if jobs[0][0] is None else "%d part%s: %s" % (len(jobs), "" if len(jobs) == 1 else "s", ", ".join(kits.slot_of(part).label for part, _ in jobs))
     report.append("%s, %.1f s" % (counts, time.time() - clock))
+    preview.exported(p, os.path.basename(zip_path), triangles)
     return zip_path, report
 
 
 def write_folder(context, folder, mod_id, part, library, issues, progress):
-    """The files of one mod. part: the empty of the part of a kit, or None for a car. Returns (the lines of the report, the counts)."""
+    """The files of one mod. part: the empty of the part of a kit, or None for a car. Returns (the lines of the report, the counts,
+    the triangles)."""
     p, root, kit = context.scene.nfsplus, root_of(context), part is not None
     proxy, chosen = proxies.BY_ID[p.proxy], context.scene.nfsplus_options
     inside = sorted(below(root), key=lambda o: o.name)
@@ -648,11 +656,12 @@ def write_folder(context, folder, mod_id, part, library, issues, progress):
             progress(0.4 + 0.15 * i / len(listed))
             mat = sections.owners[key]
             entries.append(materials.entry(mat, name, files, notes.setdefault("material " + mat.name, []), key[2]))
-        order = sorted(groups, key=str.lower)
+        order, triangles = sorted(groups, key=str.lower), 0
         for i, name in enumerate(order):
             progress(0.55 + 0.15 * i / len(order))
             mat, list_ = groups.pop(name)
             a = join(list_)
+            triangles += int(a["total"].sum()) - 2 * len(a["total"])
             ob = work.add(name, build(name, a))
             put_under(lod, ob)
             if rig:
@@ -711,12 +720,15 @@ def write_folder(context, folder, mod_id, part, library, issues, progress):
                     continue
                 kind, value = materials.resolve(s.target)
                 mine = notes.setdefault("material " + s.target.name, [])
-                for key, name in listed:
-                    if sections.owners[key] == s.source:
-                        x = materials.swatch_entry(swatches.BY_ID[value], "", files) if kind == "SWATCH" else materials.entry(s.target, "", files, mine, key[2])
-                        x.pop("name")
-                        out[name] = {k: v for k, v in x.items() if v}
-            return glow.merge(kept, {**out, **glow.changes(choice, listed, sections.owners, by_name)})
+                # With a list of objects, only their sections. Else the entry, thus all sections of the material.
+                places = [(key, name) for key, name in listed if sections.owners[key] == s.source] if not len(s.rows) else list(dict.fromkeys(
+                    (key, sections.full[sections.plan.start(ob), key]) for ob in sections.plan.members.of(s.rows) if options.is_part(ob)
+                    for key, mat in sections.keys(ob) if mat == s.source and (sections.plan.start(ob), key) in sections.full))
+                for key, name in places:
+                    x = materials.swatch_entry(swatches.BY_ID[value], "", files) if kind == "SWATCH" else materials.entry(s.target, "", files, mine, key[2])
+                    x.pop("name")
+                    out[name] = {k: v for k, v in x.items() if v}
+            return glow.merge(kept, {**glow.changes(choice, listed, sections.owners, by_name), **out})
 
         lost = notes.setdefault("the options", [])
         source = part.nfsplus_part if kit else chosen  # the values of the read manifest
@@ -741,17 +753,20 @@ def write_folder(context, folder, mod_id, part, library, issues, progress):
             if gauges:
                 data["parts"][0]["gauges"] = gauges
         data["parts"][0].update({k: v for k, v in kept_part.items() if k not in data["parts"][0]})
+        lighter = reduction.write(p, entries, [c for o in made for c in o.get("choices", [])], files, listed, sections.owners)
+        if lighter:
+            data["mesh_reduction"] = lighter
         copy_files(data, source.source, folder, lost)
         data["toolkit"] = {"version": version()}
         with open(os.path.join(folder, "manifest.json"), "w", encoding="utf-8", newline="\n") as fh:
             fh.write(manifest_text(data))
         lines = ["%s: %s" % (level, text) for level, text, _ in issues] + note_lines(notes)
         counts = "%d objects → %d sections" % (len(meshes), len(order))
-        report += ["", counts + ": the objects with the same material and the same options are one section", "%d textures, %d options" % (len(files.names), len(made))] + ([""] + lines if lines else [])
+        report += ["", counts + ": the objects with the same material and the same options are one section", "%d triangles, %d textures, %d options" % (triangles, len(files.names), len(made)), reduction.report(p)] + ([""] + lines if lines else [])
         with open(os.path.join(folder, "report.txt"), "w", encoding="utf-8", newline="\n") as fh:
             fh.write("\n".join(report) + "\n")
     progress(1)
-    return report, counts
+    return report, counts, triangles
 
 
 def add_bones(context, scene, rig, numbers):
@@ -810,21 +825,51 @@ class NFSPLUS_OT_export(bpy.types.Operator):
         return context.mode == "OBJECT"
 
     def execute(self, context):
-        p, wm = context.scene.nfsplus, context.window_manager
-        show(context, check(context))
-        wm.progress_begin(0, 1)
-        try:
-            path, report = run(context, wm.progress_update)
-        except (Stop, OSError) as e:
-            p.result = "Not exported"
-            self.report({"ERROR"}, str(e))
+        path = export(self, context)
+        if not path:
             return {"CANCELLED"}
-        finally:
-            wm.progress_end()
-        for line in report:
-            print("NFS+: " + line)
-        p.result = "%s, %.1f MB\n%s" % (os.path.basename(path), os.path.getsize(path) / 1e6, report[-1])
         self.report({"INFO"}, "Wrote " + path)
+        return {"FINISHED"}
+
+
+def export(operator, context, folder=""):
+    """The export of a button: its progress, its result and its errors. Returns the path of the zip, or None."""
+    p, wm = context.scene.nfsplus, context.window_manager
+    show(context, check(context, folder))
+    wm.progress_begin(0, 1)
+    try:
+        path, report = run(context, wm.progress_update, folder)
+    except (Stop, OSError) as e:
+        p.result = "Not exported"
+        operator.report({"ERROR"}, str(e))
+        return None
+    finally:
+        wm.progress_end()
+    for line in report:
+        print("NFS+: " + line)
+    p.result = "%s, %.1f MB\n%s" % (os.path.basename(path), os.path.getsize(path) / 1e6, report[-1])
+    return path
+
+
+class NFSPLUS_OT_preview(bpy.types.Operator):
+    """Export the mod into the preview folder of NFS+ Unbound. The game loads it, also when you are in your car now"""
+
+    bl_idname = "nfsplus.preview"
+    bl_label = "Preview in the game"
+
+    @classmethod
+    def poll(cls, context):
+        return context.mode == "OBJECT"
+
+    def execute(self, context):
+        problem = preview.problem()
+        if problem:
+            self.report({"ERROR"}, problem)
+            return {"CANCELLED"}
+        path = export(self, context, preview.folder())
+        if not path:
+            return {"CANCELLED"}
+        preview.watch(path, context.scene)
         return {"FINISHED"}
 
 
@@ -862,23 +907,35 @@ class NFSPLUS_PT_export(Panel, bpy.types.Panel):
         col.prop(p, "texture_format")
         col.prop(p, "texture_size")
         col.prop(p, "ignore_location")
+        reduction.draw(layout, p)
         row = layout.row(align=True)
         row.operator(NFSPLUS_OT_check.bl_idname, icon="CHECKMARK")
         row.operator(NFSPLUS_OT_export.bl_idname, text="Export the parts" if is_kit(context) else "Export the mod", icon="EXPORT")
+        layout.operator(NFSPLUS_OT_preview.bl_idname, icon="PLAY")
         if p.result:
             col = layout.column(align=True)
-            for line in p.result.split("\n"):
+            mesh = preview.mesh_line(p) if "\n" in p.result else ""  # under the result of an export
+            for line in p.result.split("\n") + mesh.splitlines():
                 col.label(text=line)
+        # A label does not wrap its text: about 7 pixels for each character.
+        chars = max(16, int((context.region.width / context.preferences.system.ui_scale - 90) / 7))
+
+        def wrapped(row, text, icon):
+            col = row.column(align=True)
+            col.scale_y = 0.8
+            for k, line in enumerate(textwrap.wrap(text, chars)):
+                col.label(text=line, icon="BLANK1" if k else icon)
+
+        shown = preview.lines_of(make_id(p) + ".zip")
+        if shown:
+            col = layout.box().column()
+            for icon, text in shown:
+                wrapped(col, text, icon)
         if p.issues:
             col = layout.box().column()
-            # A label does not wrap its text: about 7 pixels for each character.
-            chars = max(16, int((context.region.width / context.preferences.system.ui_scale - 90) / 7))
             for i, issue in enumerate(p.issues):
                 row = col.row(align=True)
-                text = row.column(align=True)
-                text.scale_y = 0.8
-                for k, line in enumerate(textwrap.wrap(issue.text, chars)):
-                    text.label(text=line, icon="BLANK1" if k else {"ERROR": "CANCEL", "WARNING": "ERROR"}.get(issue.level, "INFO"))
+                wrapped(row, issue.text, {"ERROR": "CANCEL", "WARNING": "ERROR"}.get(issue.level, "INFO"))
                 if issue.object:
                     row.operator(NFSPLUS_OT_select_issue.bl_idname, text="", icon="RESTRICT_SELECT_OFF", emboss=False).index = i
         kept = [] if is_kit(context) else [*options.loads(context.scene.nfsplus_options.kept), *options.loads(context.scene.nfsplus_options.kept_part)]
@@ -889,10 +946,12 @@ class NFSPLUS_PT_export(Panel, bpy.types.Panel):
             if body:
                 body.label(text=", ".join(kept))
         layout.operator("nfsplus.read_manifest", text="Read manifest...", icon="FILE_REFRESH")
+        if is_kit(context) or not root_of(context):  # also in a new file
+            layout.operator("nfsplus.open_mods", text="Open part mods...", icon="FILE_FOLDER")
         layout.operator(dds.NFSPLUS_OT_images_to_dds.bl_idname, text="Convert images to DDS...", icon="IMAGE_DATA")
 
 
-CLASSES = (NFSPLUS_OT_check, NFSPLUS_OT_export, NFSPLUS_OT_select_issue, NFSPLUS_PT_export)
+CLASSES = (NFSPLUS_OT_check, NFSPLUS_OT_export, NFSPLUS_OT_preview, NFSPLUS_OT_select_issue, NFSPLUS_PT_export)
 
 
 def register():

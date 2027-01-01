@@ -1252,6 +1252,7 @@ def glow_of(mat, functions):
 def colors_of(mat, group, show, player=None, level=1):
     """The color of each channel in the view with the brightness, and the value that the game subtracts. A function that is off is black.
     player: the color options (colors.player_colors). level: the glow of the selected choices (glow.picked_glows)."""
+    from .colors import value_of
     out = [(0, 0, 0, 0)] * 4
     glass = materials.resolve(mat)[0] == "GLASS"
     low = textures.LIMIT if mat.nfsplus.light_ea and not glass else 0  # the export lifts all images but not a ready _EA texture
@@ -1260,7 +1261,7 @@ def colors_of(mat, group, show, player=None, level=1):
         if one == group and key in show:
             k = [RED, GREEN, BLUE, ALPHA].index(channel)
             option = (player or {}).get((mat, name))
-            out[k] = (*(float(c) * bright * GAINS[key] for c in (option.color if option else getattr(mat.nfsplus, name))), low)
+            out[k] = (*(float(c) * bright * GAINS[key] for c in (value_of(option) if option else getattr(mat.nfsplus, name))), low)
     return out
 
 

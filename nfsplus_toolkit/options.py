@@ -17,7 +17,7 @@ from .textures import slug
 SLOTS = [("bumper_front", "Front bumper"), ("grille", "Grille"), ("bumper_rear", "Rear bumper"), ("fender_front", "Front fenders"),
          ("fender_rear", "Rear fenders"), ("skirts", "Side skirts"), ("hood", "Hood"), ("boot", "Boot"), ("roof", "Roof"), ("mirrors", "Mirrors"),
          ("canard_front", "Front canards"), ("canard_rear", "Rear canards"), ("splitter", "Splitter"), ("diffuser", "Diffuser"),
-         ("exhaust_tips", "Exhaust"), ("headlights", "Headlights"), ("taillights", "Taillights")]
+         ("exhaust_tips", "Exhaust"), ("headlights", "Headlights"), ("taillights", "Taillights"), ("spoiler", "Spoiler")]  # a new slot: at the end
 # The numbers are in the .blend files: do not change them.
 PLACES = [("body", "Body parts, own row", "A row at the end of Ride > Body parts", 0), ("vanity", "Vanity items", "A row in Ride > Vanity items", 1),
           ("interior", "Interior", "A row in Ride > Interior", 2)]
@@ -26,10 +26,14 @@ PLACES += [(k, "Interior: " + n, "The choices are the stock parts in the select 
            for i, (k, n) in enumerate((("steering_wheel", "Steering wheel"), ("seat_fl", "Front left seat"), ("seat_fr", "Front right seat")))]
 MOUNTED = {"steering_wheel", "seat_fl", "seat_fr"}
 PLACES += [(k, "Slot: " + n, "The choices fill the select %s of Ride > Body parts" % n, 10 + i) for i, (k, n) in enumerate(SLOTS)]
+PLACES.insert(next(i for i, x in enumerate(PLACES) if x[0] == "roof"), PLACES.pop())  # Spoiler shows after Boot
 SLOT_IDS = {k for k, _ in SLOTS}
 NONE = -1
 # What a color option can change in a material: the names of the properties in materials.py. The numbers are in the .blend files: do not change them.
 WHAT = [("glass_tint", "Tint", "The color of the glass", 0)] + [(key, label, "The color of this glow", i + 1) for i, (key, label, *_) in enumerate(materials.LIGHT_COLORS)]
+ALL = "ALL"
+GLOWS = [(ALL, "All functions", "The brightness of the lamp. All its functions change together", 0)] + [
+    (key, label, "Only this function: turn it off, or give it another color", i + 1) for i, (key, label, *_) in enumerate(materials.LIGHT_COLORS)]
 
 
 # ---- the data -------------------------------------------------------------------------------------------------------------
@@ -63,6 +67,14 @@ def dimmed(self, context):
     lights.redraw_views()
 
 
+def refunctioned(self, context):
+    """A row of Glow with a new function starts with the color of the material."""
+    if self.material and self.what != ALL and not _quiet:
+        with quiet():
+            self.on, self.color = True, [min(v, 1) for v in getattr(self.material.nfsplus, self.what)]
+    dimmed(self, context)
+
+
 def retarget(self, context):
     """A row with a new material: a function that the material can have."""
     if self.material and not _quiet:
@@ -88,10 +100,17 @@ class NFSPLUS_PG_move(bpy.types.PropertyGroup):
 class NFSPLUS_PG_swap(bpy.types.PropertyGroup):
     source: bpy.props.PointerProperty(name="Material", type=bpy.types.Material, update=changed, description="A material of the car")
     target: bpy.props.PointerProperty(name="Becomes", type=bpy.types.Material, update=changed, description="The material while this choice is selected")
+    rows: bpy.props.CollectionProperty(type=NFSPLUS_PG_row)  # only these objects. Empty: all objects with the material
 
 
 class NFSPLUS_PG_glow(bpy.types.PropertyGroup):
-    """The brightness of a material in a choice (glow.py)."""
+    """The glow of a material, or an extra light, in a choice (glow.py)."""
+    kind: bpy.props.EnumProperty(items=[("MATERIAL", "Material", "", 0), ("LAMP", "Extra light", "", 1)])
+    lamp: bpy.props.PointerProperty(name="Extra light", type=bpy.types.Object, update=dimmed, description="An extra light of the panel Mounts",
+                                    poll=lambda self, ob: is_light(ob) and ob.nfsplus_light.extra)
+    what: bpy.props.EnumProperty(name="Function", items=GLOWS, update=refunctioned)
+    on: bpy.props.BoolProperty(name="On", default=True, update=changed, description="The light works with this choice")
+    color: bpy.props.FloatVectorProperty(name="Color", subtype="COLOR", size=3, default=(1, 1, 1), min=0, max=1, update=dimmed, description="The color with this choice")
     material: bpy.props.PointerProperty(name="Material", type=bpy.types.Material, update=dimmed, description="A material that glows",
                                         poll=lambda self, mat: materials.resolve(mat)[0] in materials.LIT | {"GLOW"})
     level: bpy.props.FloatProperty(name="Glow", default=0, min=0, soft_max=1, max=100, precision=2, update=dimmed,
@@ -290,23 +309,24 @@ def matrix_of(m):
 
 
 def resolve(p, members):
-    """What the selected choices do: (hidden objects, {object: its change of place}, {material: material})."""
-    hide, out, keep, places, swaps = set(), set(), set(), {}, {}
+    """What the selected choices do: (hidden objects, {object: its change of place}, [(material, its new material, its objects or None for all)])."""
+    hide, out, keep, places, swaps = set(), set(), set(), {}, []
     for o, c in picked(p):
         if c is None:  # an option that is off changes nothing, but its extra lights, its backfire points and its needles stay off
             hide.update(ob for x in o.choices for ob in members.of(x.show) if ob.type == "EMPTY" and (ob.nfsplus_light.extra or is_backfire(ob) or is_needle(ob)))
             continue
         shows = {x.uid: members.of(x.show) for x in o.choices}
-        others = {ob for uid, obs in shows.items() if uid != c.uid for ob in obs}
-        hide.update(members.of(c.hide))
+        lit = {g.lamp for g in c.glows if g.kind == "LAMP" and g.on}  # the list Glow turns these extra lights on
+        others = {ob for uid, obs in shows.items() if uid != c.uid for ob in obs} - lit
+        hide.update(set(members.of(c.hide)) - lit)
         if any(map(is_part, shows[c.uid])):
             keep.update(shows[c.uid])
             out |= others
-        else:
-            hide |= others
+        else:  # an object that is in the Show lists of more than one choice stays
+            hide |= others - set(shows[c.uid])
         for ob, m in {ob: m for m in c.moves for ob in members.of(m.rows)}.items():  # the last entry of an object counts
             places[ob] = matrix_of(m) @ places.get(ob, Matrix())
-        swaps.update({s.source: s.target for s in c.swaps if s.source and s.target})
+        swaps += [(s.source, s.target, set(members.of(s.rows)) if len(s.rows) else None) for s in c.swaps if s.source and s.target]
     return hide | (out - keep), places, swaps
 
 
@@ -395,11 +415,17 @@ def place_objects(context, members, places):
         target(ob)
 
 
+def swapped(c):
+    """The materials that a choice changes on all their objects."""
+    return {s.source for s in c.swaps if s.source and s.target and not len(s.rows)}
+
+
 def swap_materials(members, swaps):
+    """swaps: as resolve gives them. The last one counts."""
     for ob in members.inside:
         for i, slot in enumerate(ob.material_slots):
-            new = swaps.get(slot.material)
-            if new:
+            new = next((b for a, b, objects in reversed(swaps) if a == slot.material and (objects is None or ob in objects)), None)
+            if new and new != slot.material:
                 x = ob.nfsplus_state.swapped.add()
                 x.slot, x.link, x.before, x.now = i, slot.link, slot.material, new
                 slot.link = "OBJECT"
@@ -440,7 +466,7 @@ def preview(context):
     if chosen or turned:
         place_objects(context, members, {**places, **{ob: places.get(ob, Matrix()) @ m for ob, m in turned.items()}})
     if chosen:
-        swap_materials(members, {a: b for a, b in swaps.items() if a is not b})
+        swap_materials(members, swaps)
         for i, (o, c) in enumerate(picked(p)):  # a click shows the objects of the choice, also when their eye icon is off
             for ob in members.of(c.show) if c and i == p.active else ():
                 if ob not in hidden and context.view_layer.objects.get(ob.name) is ob and ob.hide_get():
@@ -594,6 +620,7 @@ class Plan:
             for c in o.choices:
                 lists = [(("show", o.uid, c.uid), c.show), (("hide", o.uid, c.uid), c.hide)]
                 lists += [(("move", o.uid, c.uid, i), m.rows) for i, m in enumerate(c.moves)]
+                lists += [(("swap", o.uid, c.uid, i), s.rows) for i, s in enumerate(c.swaps)]
                 for element, rows in lists:
                     for ob in filter(is_part, self.members.of(rows)):
                         if element[0] != "move" or ob not in still:
@@ -809,7 +836,7 @@ def check(context, add):
             label = "%s > %s" % (name, c.name.strip() or "?")
             if not c.name.strip():
                 add("ERROR", "A choice of %s has no name" % name)
-            for rows in [c.show, c.hide] + [m.rows for m in c.moves]:
+            for rows in [c.show, c.hide] + [m.rows for m in c.moves] + [s.rows for s in c.swaps]:
                 for r in rows:
                     if r.object is None or context.scene.objects.get(r.object.name) is not r.object:
                         add("WARNING", "%s: an object of a list does not exist" % label)
@@ -831,6 +858,13 @@ def check(context, add):
                 if not s.source or not s.target:
                     add("WARNING", "%s: a row of Materials is not complete" % label)
                     continue
+                if len(s.rows):
+                    listed, using = set(members.of(s.rows)), [ob for ob in members.inside if is_part(ob) and any(x.material == s.source for x in ob.material_slots)]
+                    rest = sorted((ob for ob in using if ob not in listed), key=lambda ob: ob.name.lower())
+                    if not listed.intersection(using):
+                        add("WARNING", "%s: no object of the row %s in Materials has this material" % (label, s.source.name))
+                    elif rest:
+                        add("INFO", "%s changes %s only on some objects. These have it too and do not change: %s" % (label, s.source.name, ", ".join(ob.name for ob in rest[:5])), rest[0])
                 kind, value = materials.resolve(s.target)
                 if kind in {"TRIM", "PLATE"} or kind == "SWATCH" and value.startswith("heat_"):
                     add("ERROR", "%s: a choice cannot change a material to %s. Use a copy of the object in Show" % (label, s.target.name))
@@ -839,6 +873,9 @@ def check(context, add):
                 add("WARNING", "%s: a condition names an option that is not above it. The game does not use it" % name)
                 break
         above.add(o.uid)
+    for r in p.refs:
+        if any(x.object is None or context.scene.objects.get(x.object.name) is not x.object for x in r.rows):
+            add("WARNING", "The manifest changes the section %s, but one of its objects is gone. A new object does not get the change" % r.text.split("#")[0])
 
 
 # ---- the operator --------------------------------------------------------------------------------------------------------------------------------
@@ -849,6 +886,8 @@ def rows_of(p, where, index):
         return None
     if where == "move":
         return c.moves[index].rows if index < len(c.moves) else None
+    if where == "swap":
+        return c.swaps[index].rows if index < len(c.swaps) else None
     return getattr(c, where)
 
 
@@ -939,6 +978,21 @@ def parents(ob):
         yield ob
 
 
+def missing(o, c):
+    """[(another choice of the option, the objects of its Show list that the choice does not have)]."""
+    have = {r.object for r in c.show}
+    found = [(x, [r.object for r in x.show if r.object and r.object not in have]) for x in o.choices if x.uid != c.uid]
+    return [(x, objects) for x, objects in found if objects]
+
+
+def do_rows_copy(context, p, op):
+    o = active_option(p)
+    c = active_choice(o)
+    for objects in [objects for x, objects in missing(o, c) if x.uid == op.index]:
+        for ob in objects:
+            c.show.add().object = ob
+
+
 def do_row_empty(context, p, op):
     rows_of(p, op.where, op.index).add()
 
@@ -966,6 +1020,15 @@ def do_swap_add(context, p, op):
     ob = context.object
     if ob and ob.active_material:
         s.source = next((x.before for x in ob.nfsplus_state.swapped if x.slot == ob.active_material_index), ob.active_material)
+
+
+def do_swap_new(context, p, op):
+    from . import looks
+    c = active_choice(active_option(p))
+    s = c.swaps[op.index]
+    if not s.source:
+        return "Select the material before first"
+    s.target = looks.copy_of(s.target or s.source, c)
 
 
 def do_swap_remove(context, p, op):
@@ -1028,11 +1091,13 @@ ACTIONS = {
     "choice_remove": (do_choice_remove, "Remove the choice. Its objects stay in the car"),
     "choice_move": (do_choice_move, "Move the choice in the list. The first choice is the default"),
     "rows_add": (do_rows_add, "Add the selected objects to the list"),
+    "rows_copy": (do_rows_copy, "Show the objects of this choice here too"),
     "row_empty": (do_row_empty, "Add an empty row, to pick an object"),
     "row_remove": (do_row_remove, "Remove the object from the list. It stays in the car"),
     "move_reset": (do_move_reset, "Put the objects back to their place"),
     "record": (do_record, "Move and turn the objects in the 3D view between Record and Stop. Only this choice moves them. Their place in the other choices stays"),
     "swap_add": (do_swap_add, "Add a material that this choice changes. It starts with the material of the active object"),
+    "swap_new": (do_swap_new, "Make a new material for this choice. It starts as a copy. Select an object to change it in the panel Material"),
     "swap_remove": (do_swap_remove, "Remove the row"),
     "when": (do_when, "Available with this choice. No choice of an option selected: the option does not count"),
     "open": (do_open, "Open this choice"),
@@ -1125,6 +1190,16 @@ class NFSPLUS_UL_choices(bpy.types.UIList):
             sub = row.row()
             sub.alignment = "RIGHT"
             sub.label(text="default")
+
+
+class NFSPLUS_MT_rows_copy(bpy.types.Menu):
+    bl_idname = "NFSPLUS_MT_rows_copy"
+    bl_label = "Add from another choice"
+
+    def draw(self, context):
+        o = active_option(context.scene.nfsplus_options)
+        for x, objects in missing(o, active_choice(o)) if active_choice(o) else ():
+            button(self.layout, "rows_copy", "%s: %s" % (x.name, objects[0].name if len(objects) == 1 else "%d objects" % len(objects)), index=x.uid)
 
 
 class NFSPLUS_MT_option_add(bpy.types.Menu):
@@ -1221,6 +1296,8 @@ class NFSPLUS_PT_options(Panel, bpy.types.Panel):
         body = self.section(layout, "Show", len(c.show), False)
         if body:
             self.rows(body, context, c.show, "show")
+            if missing(active_option(p), c):  # the choice hides them, thus the modder cannot select them
+                body.menu(NFSPLUS_MT_rows_copy.bl_idname, icon="DUPLICATE")
         body = self.section(layout, "Hide", len(c.hide))
         if body:
             self.rows(body, context, c.hide, "hide")
@@ -1241,16 +1318,24 @@ class NFSPLUS_PT_options(Panel, bpy.types.Panel):
         body = self.section(layout, "Materials", len(c.swaps))
         if body:
             for i, s in enumerate(c.swaps):
-                row = body.row(align=True)
+                box = body.box().column(align=True)
+                row = box.row(align=True)
                 row.prop(s, "source", text="")
+                button(row, "swap_remove", icon="X", index=i)
+                row = box.row(align=True)
                 row.label(text="", icon="FORWARD")
                 row.prop(s, "target", text="")
-                button(row, "swap_remove", icon="X", index=i)
+                button(row, "swap_new", icon="DUPLICATE", index=i)
+                if len(s.rows):
+                    box.label(text="Only on")
+                    self.rows(box, context, s.rows, "swap", i)
+                else:
+                    button(box, "rows_add", "Only on the selected objects", "RESTRICT_SELECT_OFF", "swap", i)
             button(body, "swap_add", "Change a material", "ADD")
         body = self.section(layout, "Glow", len(c.glows))
         if body:
             from . import glow
-            glow.draw_list(body, c)
+            glow.draw_list(body, context, c)
 
     def draw_more(self, layout, p, o, c):
         body = self.section(layout, "More: only with, ids", len({(k, w.option) for k, x in enumerate((o, c)) if x for w in x.when}))
@@ -1309,7 +1394,7 @@ class NFSPLUS_PT_options(Panel, bpy.types.Panel):
 
 CLASSES = (NFSPLUS_PG_row, NFSPLUS_PG_move, NFSPLUS_PG_swap, NFSPLUS_PG_glow, NFSPLUS_PG_when, NFSPLUS_PG_target, NFSPLUS_PG_lamp, NFSPLUS_PG_choice, NFSPLUS_PG_option, NFSPLUS_PG_setup, NFSPLUS_PG_ref,
            NFSPLUS_PG_options, NFSPLUS_PG_swapped, NFSPLUS_PG_state, NFSPLUS_OT_options, NFSPLUS_OT_setup_save, NFSPLUS_UL_options, NFSPLUS_UL_choices,
-           NFSPLUS_MT_option_add, NFSPLUS_MT_setups, NFSPLUS_PT_options)
+           NFSPLUS_MT_rows_copy, NFSPLUS_MT_option_add, NFSPLUS_MT_setups, NFSPLUS_PT_options)
 
 
 def register():

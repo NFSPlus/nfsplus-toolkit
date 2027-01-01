@@ -32,16 +32,23 @@ def from_hex(text):
 
 
 def player_colors(p):
-    """{(material, property): option} for the options that are on. The last option wins, as in the game."""
+    """{(material, property): the color option, or the row of Glow} for the options that are on. The last one wins, as in the game."""
     out = {}
-    if any(o.kind == "COLOR" for o in p.options):
+    if any(o.kind == "COLOR" or any(len(c.glows) for c in o.choices) for o in p.options):
         picks = {}
         for o, c in options.picked(p):
             if o.kind == "LIST":
                 picks[o.uid] = c.uid if c else None
+                if c and not p.show_all:
+                    out.update({(g.material, g.what): g for g in c.glows if g.material and g.kind == "MATERIAL" and g.what != options.ALL})
             elif options.met(o.when, picks):
                 out.update({(t.material, t.what): o for t in o.targets if t.material})
     return out
+
+
+def value_of(x):
+    """The color of a color option or of a row of Glow. A function that is off is black."""
+    return x.color if getattr(x, "on", True) else (0, 0, 0)
 
 
 def owner(context, mat, what):
@@ -61,6 +68,12 @@ def refresh(context):
 
 def draw_owned(col, o, text):
     """The color of the option in the panel of the material."""
+    row = next(((x.name, c.name) for x in o.id_data.nfsplus_options.options for c in x.choices for g in c.glows if g == o), None)
+    if row:
+        if o.on:
+            col.prop(o, "color", text=text)
+        col.label(text="%s > %s: %s" % (*row, "its color" if o.on else "off"), icon="LIGHT")
+        return
     col.prop(o, "color", text=text)
     col.label(text="The player picks it: " + (o.name or "a color option"), icon="COLOR")
 

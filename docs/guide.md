@@ -22,6 +22,7 @@ The buttons are in the tab **NFS+** in the sidebar of the 3D view (key N). Point
   - [Options](#options)
   - [Car data](#car-data)
   - [Part mods](#part-mods)
+  - [Preview in the game](#preview-in-the-game)
   - [Export and upload](#export-and-upload)
   - [Problems](#problems)
 
@@ -99,6 +100,14 @@ Export early. A first version with paint, windows and some plastic is enough to 
 6. Press **Export the mod**.
 
 The zip has everything: the model, the textures, the manifest and a file `report.txt`. The export does not change your scene.
+
+To look at the mod in the game, use [Preview in the game](#preview-in-the-game).
+
+**Mesh reduction** in the panel Export makes the mesh lighter in the game. Click its name to open it, and set **Level**. Your model does not change. The start value 5 looked the same as the full model on the cars that we tested. Use a higher value for a very detailed model, and look at the result in the preview. With 0, the game gets each triangle.
+
+After each export, the panel shows the triangles of the mod with all options. The game makes the lighter mesh, thus the count after the reduction comes from **Preview in the game**. The panel keeps it until you change the number of triangles or a level.
+
+Glossy paint shows a lost detail first. With a high value, click **Add an exception** and select **Car paint**. The paint then keeps its own value, for example 5. **One material** does the same for one of your materials.
 
 If you moved parts away from each other to work on them, turn on **Ignore locations**. The export then puts each object at location 0. The origin of each object must then be the origin of the car.
 
@@ -233,9 +242,9 @@ An option is something that the player changes in the garage, for example the fr
 4. Select a choice. Then select its objects and press **Add selected** under **Show**.
 5. Do step 4 for each other choice.
 
-Click a choice to see it on the car. If an object that you need is hidden, press **Show all** first.
+Click a choice to see it on the car.
 
-An object in Show is hidden with all other choices of this option. You do not have to add it to **Hide**. An object that is in no Show list is always there. If two choices use the same object, add it to both.
+An object in Show is hidden with all other choices of this option. You do not have to add it to **Hide**. An object that is in no Show list is always there. If two choices use the same object, open the second choice and click **Add from another choice**.
 
 Each choice can do more:
 
@@ -243,11 +252,37 @@ Each choice can do more:
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | **Hide**      | Hides parts of other options, for example an intercooler pipe that does not fit behind this bumper                            |
 | **Move**      | Moves parts, for example an exhaust that must be lower with this bumper. Press **Record**, move the parts, and press **Stop** |
-| **Materials** | Gives the parts another material                                                                                              |
-| **Glow**      | Makes a lamp weaker or turns it off                                                                                           |
+| **Materials** | Gives the parts another material, for example another color of the interior                                                     |
+| **Glow**      | Makes a lamp weaker, turns it off, or changes the color of one of its lights                                                  |
 | **More**      | Shows a choice only together with choices of the options above                                                                |
 
 The empties of the mounts work in these lists too. A bumper with its own fog light has the empty of the light in its Show list.
+
+### Another interior: colors and textures
+
+The list **Materials** changes how parts look, for example cloth and carbon in one choice, leather and wood in the other.
+
+1. Select the choice.
+2. Select an object with the material. Then press **Change a material** under **Materials**.
+3. Press the copy button next to the second material. The toolkit makes a copy for this choice.
+4. Click the object again, and change the new material in the panel **Material**: its colors, its images and its **Brightness**.
+
+You see the new material in the 3D view while the choice is selected. The other choices do not change.
+
+A row changes all objects with the first material. To change only some of them, select these objects and press **Only on the selected objects**. **Check** then lists the objects that have the same material and do not change.
+
+### Fog lights: off, amber or white
+
+A fog light has two parts: the lamp that glows, and the light on the road. The list **Glow** changes both.
+
+1. Make an option with the choices Off, Amber and White.
+2. Select the choice **Off**.
+3. Select the lamp and the empty of its extra light, and press **Add selected** under **Glow**.
+4. In the row of the lamp, select its function in place of **All functions**. For most fog lights, this is **Running light**.
+5. Click **On** in both rows. They now show **Off**.
+6. Do steps 3 and 4 for Amber and White, and select the color in both rows.
+
+The other lights of the same lamp do not change. A choice with no row has the color of the panel Lights.
 
 **Color of the player** in the + menu makes a color option. The player then selects the color of a lamp, of a glass or of an extra light.
 
@@ -283,7 +318,7 @@ A part mod replaces parts of a car that is already in the game, for example the 
 7. Give the parts their [materials](#materials).
 8. Press **Check** and then **Export the parts** in the panel Export.
 
-The zip has a folder for each part. Upload this one zip, as in [Export and upload](#export-and-upload).
+The zip has a folder for each part. Upload this one zip, as in [Export and upload](#export-and-upload). Before that, you can look at the parts on the car: [Preview in the game](#preview-in-the-game).
 
 - **The fenders and the mirrors:** the left and the right side are one part.
 - **Hide the stock bumper chassis** removes the mesh of the game behind the bumper. Use it if this mesh shows through your part, or if your part has its own. Some other parts have a similar switch.
@@ -291,6 +326,35 @@ The zip has a folder for each part. Upload this one zip, as in [Export and uploa
 - **The wrap of the player:** if you made your part from a stock part, keep its UV maps `UVChannel2` and `MaskUv`. The wrap needs both.
 - **Options** work as for a car, but they have no place in the garage. The player finds them at the part that they change. One option can change more than one part, for example carbon for the full kit.
 - **Lamps** work too. Add them as **Headlights** or **Taillights**, then see [Lamps](#lamps).
+
+### Open a finished part mod
+
+You can open an exported part mod in a new file, for example to check the mod of another person.
+
+1. Unzip the mod.
+2. Press **Open part mods** in the panel Export.
+3. Select the folder of one part, or the folder with all parts of the kit. Then press **Open this folder**.
+
+The parts come with their materials, options and data. The panel Export lists what is wrong, for example a texture that is not in the folder. All mods in the folder must be for the same car.
+
+This does not replace your own `.blend` file. The export joins objects with the same material, and they stay joined.
+
+## Preview in the game
+
+You can see your mod in the game before you upload it. You need Windows and NFS+ Unbound 0.5.1 or newer on the same PC.
+
+1. Start the game with NFS+ Unbound one time. This makes the preview folder.
+2. Press **Preview in the game** in the panel **Export**.
+3. Get into the car. A part mod needs its stock car. A car mod needs the stock car that you selected as the proxy.
+
+The panel shows what the game does with your mod. A kit takes about a second, and a full car can take 20 seconds. The game can run all the time: press the button again after each change.
+
+- **Part mods** go on your car. You also find them in **Ride > Body parts** and **Ride > Interior** of the NFS+ menu, with their options.
+- **Car mods** go on the stock car until you close the game. To see the engine, the paint and the plate of **New car**, buy the mod in **Ride > Vehicle > Shop**. This uses the money of your save.
+- **Ride > Mod preview** has a list of your previews. There you can take a mod off your car or load it again. **Remove** also deletes its zip from the preview folder.
+- After a restart of the game, press **Load** in this list, or press the button in Blender again.
+
+Only you see the mod. Other players see your car without it.
 
 ## Export and upload
 
@@ -309,16 +373,17 @@ Only upload models that you made or that you have permission to use.
 
 ## Problems
 
-| Problem                                  | Solution                                                                                               |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Problem                                   | Solution                                                                                                |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | "The part is not at its place on the car" | The part is too far from the center of the scene. Move it to its place, or turn on **Ignore locations** |
-| "The car lies along X"                   | Turn the model until its front looks to -Y                                                             |
-| "Check the scale"                        | The model is much longer or shorter than the proxy. Scale it to its real size in meters                |
-| A part is not in the mod                 | It is not under the empty of the car. Select it and press **Add selected to the car**                  |
-| Blender cannot select a part             | Another choice hides it. Press **Show all** in the panel Options                                       |
-| A decal shows on two parts               | Two parts share a place. Press **Make UV 2** again                                                     |
-| A lamp has dark triangles after the bake | Faces are on top of each other in the UV map. Press **New UV map** in the settings of the panel Lights |
-| The zip has PNG files                    | The DDS files need Windows. We can also use the PNG files                                              |
+| "The car lies along X"                    | Turn the model until its front looks to -Y                                                              |
+| "Check the scale"                         | The model is much longer or shorter than the proxy. Scale it to its real size in meters                 |
+| A part is not in the mod                  | It is not under the empty of the car. Select it and press **Add selected to the car**                   |
+| Blender cannot select a part              | Another choice hides it. Press **Show all** or **Add from another choice** in the panel Options         |
+| A decal shows on two parts                | Two parts share a place. Press **Make UV 2** again                                                      |
+| A lamp has dark triangles after the bake  | Faces are on top of each other in the UV map. Press **New UV map** in the settings of the panel Lights  |
+| "The preview folder does not exist"       | Start the game with NFS+ Unbound 0.5.1 one time                                                         |
+| The zip has PNG files                     | The DDS files need Windows. We can also use the PNG files                                               |
 
 The panel **Moving parts (WIP)** is not finished. Use only its button **Steering wheel**. The doors, the windows and the hood of your car stay closed.
 

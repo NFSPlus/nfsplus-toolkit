@@ -187,7 +187,7 @@ def split(context, ob, labels, names):
         bm.free()
     bpy.data.meshes.remove(source)
     p, new = context.scene.nfsplus_options, [x for x in out.values() if x is not ob]
-    lists = [rows for o in p.options for c in o.choices for rows in (c.show, c.hide, *(m.rows for m in c.moves))] + [r.rows for r in p.refs]
+    lists = [rows for o in p.options for c in o.choices for rows in (c.show, c.hide, *(m.rows for m in c.moves), *(s.rows for s in c.swaps))] + [r.rows for r in p.refs]
     with options.quiet():
         for rows in lists:  # a new object stays in the choices of the old one
             if any(r.object == ob for r in rows):

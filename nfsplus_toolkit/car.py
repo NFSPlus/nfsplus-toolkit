@@ -189,6 +189,14 @@ class NFSPLUS_PG_issue(bpy.types.PropertyGroup):
     object: bpy.props.PointerProperty(type=bpy.types.Object)
 
 
+class NFSPLUS_PG_exception(bpy.types.PropertyGroup):
+    type: bpy.props.StringProperty()  # a type of materials.TYPES. "": one material
+    material: bpy.props.PointerProperty(name="Material", type=bpy.types.Material, description="The material with its own level")
+    level: bpy.props.IntProperty(
+        name="Level", min=0, max=10, default=5,
+        description="The mesh reduction of this material. 0 keeps each triangle")
+
+
 class NFSPLUS_PG_mod(bpy.types.PropertyGroup):
     # The numbers are in the .blend files: do not change them.
     kind: bpy.props.EnumProperty(name="Mod", items=[
@@ -217,6 +225,7 @@ class NFSPLUS_PG_mod(bpy.types.PropertyGroup):
     root: bpy.props.PointerProperty(
         name="Car", type=bpy.types.Object, poll=lambda self, ob: ob.type == "EMPTY" and not is_mount(ob),
         description="The empty of the car. The export takes the objects under it and nothing else")
+    new_brightness: bpy.props.BoolProperty(options={"HIDDEN"})  # materials.py keep_brightness did its work in this file
     ignore_location: bpy.props.BoolProperty(
         name="Ignore locations",
         description="For a car with its parts moved apart in Blender. The export puts each object at location 0, thus the origin of "
@@ -230,11 +239,18 @@ class NFSPLUS_PG_mod(bpy.types.PropertyGroup):
             ("DDS", "DDS", "The files that the game loads (BC7 with all mips)"),
             ("PNG", "PNG", "Images that you can edit. The mod editor or \"Convert images to DDS\" then makes the DDS files")],
         description="The format of the textures in the zip")
+    mesh_reduction: bpy.props.IntProperty(
+        name="Mesh reduction", min=0, max=10, default=5,
+        description="How much detail the game version of your meshes loses. 5 looks the same as your model on the cars that we tested, 10 saves the most. "
+                    "0 keeps each triangle. Your model in Blender and the FBX in the zip do not change")
+    exceptions: bpy.props.CollectionProperty(type=NFSPLUS_PG_exception)  # the materials with their own mesh reduction (reduction.py)
     paint_color: bpy.props.FloatVectorProperty(
         name="Preview color", subtype="COLOR", size=3, min=0, max=1, default=(0.05, 0.12, 0.35), update=paint_changed,
         description="The color of the paint in Blender. A new car also has it when Paint is on in Car data > New car. The player can change it")
     issues: bpy.props.CollectionProperty(type=NFSPLUS_PG_issue)
     result: bpy.props.StringProperty()
+    exported: bpy.props.StringProperty()  # the mesh of the last export, and what the game made of it (preview.py)
+    measured: bpy.props.StringProperty()
 
 
 # ---- the operators ----------------------------------------------------------------------------------------------------
@@ -397,7 +413,7 @@ class NFSPLUS_PT_car(CarPanel, bpy.types.Panel):
             layout.label(text="No proxy with this name", icon="ERROR")
 
 
-CLASSES = (NFSPLUS_PG_issue, NFSPLUS_PG_mod, NFSPLUS_OT_add_to_car, NFSPLUS_OT_new_car, NFSPLUS_OT_select_car,
+CLASSES = (NFSPLUS_PG_issue, NFSPLUS_PG_exception, NFSPLUS_PG_mod, NFSPLUS_OT_add_to_car, NFSPLUS_OT_new_car, NFSPLUS_OT_select_car,
            NFSPLUS_PT_mod, NFSPLUS_PT_car)
 
 

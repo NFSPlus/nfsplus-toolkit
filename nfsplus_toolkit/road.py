@@ -13,7 +13,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
-from . import lights, materials, options
+from . import lights, materials, options, textures
 from .car import adopt, below, is_light, root_of
 
 # The game keeps the direction of its lights, and the empty shows it (frame of Blender).
@@ -270,12 +270,20 @@ class Export:
         objects = set(lamp.sides.values())
         self.ids.update({ob: [x["id"] for x in entries] for ob in objects})
         on = [c for c in self.choices if objects & self.shown[c.uid]]
+        rows = {c.uid: g for c in self.choices for g in c.glows if g.kind == "LAMP" and g.lamp in objects}  # the list Glow
         for entry in entries:
             if on:
                 entry["on"] = False
             for c in self.choices:
+                change, g = {}, rows.get(c.uid)
                 if c in on or objects & self.hidden[c.uid]:
-                    self.changes[c.uid]["lights"][entry["id"]] = {"on": c in on}
+                    change["on"] = c in on
+                if g and not g.on:
+                    change["on"] = False
+                elif g:
+                    change.update({"color": hexa(textures.to_srgb(np.array(g.color, float)))}, **({"on": True} if on or "on" in change else {}))
+                if change:
+                    self.changes[c.uid]["lights"][entry["id"]] = change
             self.lights.append(entry)
 
     def add_game(self, lamps, name):
@@ -375,7 +383,7 @@ def forget(choice, objects):
     ids = {light_id(l) + end for l in lamps_of(objects) if l.extra for end in ("", RIGHT)}
     changes = choice.get("lights") or {}
     for name in [n for n in changes if n.lower() in ids]:
-        changes[name] = {k: v for k, v in changes[name].items() if k != "on"}
+        changes[name] = {k: v for k, v in changes[name].items() if k != "on" and not (k == "color" and isinstance(v, str))}  # glow.read_lamps has them
         if not changes[name]:
             del changes[name]
     mounts = choice.get("mounts") or {}
